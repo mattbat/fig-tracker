@@ -166,27 +166,29 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
         </div>
       </Section>
 
-      {/* Plain-Text Backup & Restore */}
-      <Section title="Plain-Text Backup &amp; Import">
+      {/* Backup & Import */}
+      <Section title="Backup &amp; Import">
         <div className="card stack">
           <p className="muted" style={{ margin: 0 }}>
-            All orchard data is stored offline on this device and exports as a clean, human-readable JSON file you can save to Files or iCloud Drive.
+            All orchard data is stored offline on this device. Save a backup to Files or iCloud Drive, restore from a previous backup, or export harvests as CSV.
           </p>
-          <div className="muted">Last full backup: {formatBackupDate(lastBackupAt())}</div>
-          <div className="row-wrap">
-            <button type="button" className="btn" onClick={() => void handleBackup()}>
-              Back Up JSON
+          <div className="muted">Last backup: {formatBackupDate(lastBackupAt())}</div>
+          <div className="backup-actions">
+            <button type="button" className="btn btn-wide" onClick={() => void handleBackup()}>
+              Back Up Orchard (JSON)
             </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              Import / Restore JSON
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => void handleExportCsv()}>
-              Export CSV
-            </button>
+            <div className="backup-actions-row">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                Import Backup
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={() => void handleExportCsv()}>
+                Export CSV
+              </button>
+            </div>
           </div>
           <input
             ref={fileInputRef}

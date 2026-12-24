@@ -70,13 +70,16 @@ export function UpdateBanner({ update = applyUpdate }: { update?: () => Promise<
 
   return (
     <div className="update-banner" role="status">
-      <span className="update-banner-text">New version ready</span>
+      <div className="update-banner-lead">
+        <span className="update-banner-dot" aria-hidden="true" />
+        <span className="update-banner-text">Update available</span>
+      </div>
       <div className="update-banner-actions">
-        <button type="button" className="btn btn-sm btn-terracotta" disabled={updating} onClick={() => void onUpdate()}>
-          {updating ? 'Updating…' : 'Update'}
-        </button>
         <button type="button" className="update-banner-dismiss" onClick={() => setNeedRefresh(false)}>
           Later
+        </button>
+        <button type="button" className="update-banner-cta" disabled={updating} onClick={() => void onUpdate()}>
+          {updating ? 'Updating…' : 'Update'}
         </button>
       </div>
     </div>

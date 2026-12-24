@@ -54,7 +54,7 @@ test('full orchard workflow: add trees, log figs, view stats, share card, and ba
   // Check Settings & Backup
   await page.getByRole('button', { name: /Settings/ }).click();
   await expect(page.getByRole('heading', { name: /Settings & Backup/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Back Up JSON' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back Up Orchard (JSON)' })).toBeVisible();
 
   // Ensure no horizontal overflow on iPhone viewport
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);

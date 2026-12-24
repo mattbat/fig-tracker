@@ -41,7 +41,7 @@ describe('SettingsScreen', () => {
     expect(await screen.findByText('Fox Hill')).toBeInTheDocument();
 
     // Backup & CSV export
-    await user.click(screen.getByRole('button', { name: 'Back Up JSON' }));
+    await user.click(screen.getByRole('button', { name: 'Back Up Orchard (JSON)' }));
     expect(await screen.findByText(/Backup file downloaded/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Export CSV' }));
     expect(await screen.findByText(/CSV file downloaded/i)).toBeInTheDocument();

@@ -183,8 +183,15 @@ button {
 }
 
 .tab-icon {
-  font-size: 1.2rem;
-  line-height: 1.1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+
+.tab-svg {
+  display: block;
 }
 
 .tab-label {
@@ -1256,23 +1263,52 @@ input[type='date'].input {
   font-size: 0.86rem;
 }
 
+.backup-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.backup-actions-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
 .update-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  background: linear-gradient(135deg, #43223e 0%, #572b4e 100%);
-  color: #fdf9f0;
-  border: 1px solid rgba(253, 249, 240, 0.14);
-  border-radius: 14px;
-  padding: 9px 12px 9px 14px;
-  margin: calc(env(safe-area-inset-top, 0px) + 8px) 0 6px;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid rgba(184, 112, 57, 0.4);
+  border-left: 4px solid var(--terracotta);
+  border-radius: 13px;
+  padding: 9px 10px 9px 12px;
+  margin: calc(env(safe-area-inset-top, 0px) + 8px) 0 8px;
   font-size: 0.86rem;
   box-shadow: var(--shadow);
 }
 
+.update-banner-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.update-banner-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--terracotta);
+  flex-shrink: 0;
+}
+
 .update-banner-text {
-  font-weight: 600;
+  font-weight: 700;
+  color: var(--plum);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1286,14 +1322,26 @@ input[type='date'].input {
 }
 
 .update-banner-dismiss {
-  border: 1px solid rgba(253, 249, 240, 0.28);
-  background: rgba(253, 249, 240, 0.1);
-  color: #fdf9f0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
   font-weight: 600;
   font-size: 0.82rem;
-  padding: 6px 11px;
+  padding: 6px 10px;
   min-height: 34px;
-  border-radius: 10px;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+
+.update-banner-cta {
+  border: none;
+  background: var(--plum);
+  color: #fdf9f0;
+  font-weight: 700;
+  font-size: 0.82rem;
+  padding: 6px 14px;
+  min-height: 34px;
+  border-radius: 9px;
   white-space: nowrap;
 }
 
