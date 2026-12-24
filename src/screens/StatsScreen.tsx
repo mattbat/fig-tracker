@@ -588,7 +588,7 @@ export function StatsScreen({
                       ? `Next milestone: ${nextMilestone.label}`
                       : 'All milestones reached!'}
                 </span>
-                <button type="button" className="btn-ghost" style={{ padding: '4px 6px', fontSize: '0.82rem' }} onClick={onOpenRecords}>
+                <button type="button" className="btn-ghost" onClick={onOpenRecords}>
                   View History ›
                 </button>
               </div>

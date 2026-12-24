@@ -25,7 +25,6 @@ export function App() {
   const [selectedDate, setSelectedDate] = useState<string>(() => todayIso());
   const [openTreeId, setOpenTreeId] = useState<string | null>(null);
   const [showRecords, setShowRecords] = useState(false);
-  const [showCuttings, setShowCuttings] = useState(false);
   const [addingTree, setAddingTree] = useState(false);
   const [shareCard, setShareCard] = useState<ShareCardKind | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
@@ -90,17 +89,6 @@ export function App() {
             onBack={() => setOpenTreeId(null)}
             onShareTreeCard={(treeId, creditPerson) => setShareCard({ type: 'tree', treeId, creditPerson })}
           />
-        ) : showCuttings ? (
-          <CuttingsScreen
-            data={data}
-            onBack={() => setShowCuttings(false)}
-            onOpenTree={(id) => {
-              setShowCuttings(false);
-              setOpenTreeId(id);
-            }}
-            onShareTreeCard={(treeId, creditPerson) => setShareCard({ type: 'tree', treeId, creditPerson })}
-            onShareCuttingsCard={() => setShareCard({ type: 'cuttings' })}
-          />
         ) : showRecords ? (
           <RecordsScreen
             data={data}
@@ -124,7 +112,13 @@ export function App() {
             data={data}
             onAddTree={() => setAddingTree(true)}
             onOpenTree={(id) => setOpenTreeId(id)}
-            onOpenCuttings={() => setShowCuttings(true)}
+          />
+        ) : tab === 'cuttings' ? (
+          <CuttingsScreen
+            data={data}
+            onOpenTree={(id) => setOpenTreeId(id)}
+            onShareTreeCard={(treeId, creditPerson) => setShareCard({ type: 'tree', treeId, creditPerson })}
+            onShareCuttingsCard={() => setShareCard({ type: 'cuttings' })}
           />
         ) : tab === 'stats' ? (
           <StatsScreen
@@ -143,7 +137,6 @@ export function App() {
         onChange={(next) => {
           setOpenTreeId(null);
           setShowRecords(false);
-          setShowCuttings(false);
           setTab(next);
         }}
       />

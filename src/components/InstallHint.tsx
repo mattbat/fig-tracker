@@ -24,7 +24,7 @@ export function InstallHint() {
     <aside className="callout" aria-label="Install Fig Tracker">
       <div className="row-between">
         <strong>Add Fig Tracker to your Home Screen</strong>
-        <button type="button" className="btn-ghost" style={{ padding: '2px 6px', fontSize: '0.8rem' }} onClick={dismiss}>
+        <button type="button" className="btn-ghost btn-ghost-muted" onClick={dismiss}>
           Got it
         </button>
       </div>

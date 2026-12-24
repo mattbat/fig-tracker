@@ -281,7 +281,7 @@ export function HarvestScreen({
           </label>
           <div className="row-wrap" style={{ justifyContent: 'center' }}>
             {selectedDate !== today && (
-              <button type="button" className="btn-ghost" style={{ padding: '1px 6px', fontSize: '0.76rem' }} onClick={() => onSelectDate(today)}>
+              <button type="button" className="btn-link" style={{ fontSize: '0.78rem' }} onClick={() => onSelectDate(today)}>
                 Jump to Today
               </button>
             )}
@@ -367,8 +367,8 @@ export function HarvestScreen({
                 {data.activeTrees.length > 6 && (
                   <input
                     type="search"
-                    className="input"
-                    style={{ maxWidth: 210, padding: '7px 11px', fontSize: '0.86rem' }}
+                    className="input input-sm"
+                    style={{ maxWidth: 210 }}
                     placeholder="Find tree or variety…"
                     aria-label="Filter trees"
                     value={search}
@@ -495,8 +495,7 @@ export function HarvestScreen({
                       </button>
                       <button
                         type="button"
-                        className="tap-btn"
-                        style={{ padding: '0 10px', fontSize: '0.82rem' }}
+                        className="tap-btn tap-btn-edit"
                         aria-label={`Custom count and notes for ${tree.name}`}
                         onClick={() => openCustomEdit(tree)}
                       >

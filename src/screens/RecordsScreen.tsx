@@ -98,8 +98,8 @@ export function RecordsScreen({
                 <div style={{ marginTop: 6 }}>
                   <button
                     type="button"
-                    className="btn-ghost"
-                    style={{ padding: 0, fontSize: '0.84rem' }}
+                    className="btn-link"
+                    style={{ fontSize: '0.84rem' }}
                     onClick={() => onOpenTree(s.topTree!.treeId)}
                   >
                     Top tree: {s.topTree.treeName} ({s.topTree.count.toLocaleString()} figs) ›

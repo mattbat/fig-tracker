@@ -8,12 +8,10 @@ export function OrchardScreen({
   data,
   onAddTree,
   onOpenTree,
-  onOpenCuttings,
 }: {
   data: OrchardData;
   onAddTree: () => void;
   onOpenTree: (treeId: string) => void;
-  onOpenCuttings: () => void;
 }) {
   const [statusFilter, setStatusFilter] = useState<TreeStatus>('active');
   const [placementFilter, setPlacementFilter] = useState<'all' | Placement>('all');
@@ -45,14 +43,9 @@ export function OrchardScreen({
         title="Orchard"
         subtitle={`${data.activeTrees.length} active tree${data.activeTrees.length === 1 ? '' : 's'} · ${varietiesCount} variet${varietiesCount === 1 ? 'y' : 'ies'}`}
         action={
-          <>
-            <button type="button" className="btn btn-sm btn-secondary" onClick={onOpenCuttings}>
-              Cuttings
-            </button>
-            <button type="button" className="btn btn-sm" onClick={onAddTree}>
-              + Add Tree
-            </button>
-          </>
+          <button type="button" className="btn btn-sm" onClick={onAddTree}>
+            + Add Tree
+          </button>
         }
       />
 

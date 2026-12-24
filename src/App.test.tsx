@@ -91,15 +91,18 @@ describe('Fig Tracker App workflows', () => {
     await user.click(screen.getByRole('button', { name: /Orchard/i }));
     expect(await screen.findByText('Patio Olympian')).toBeInTheDocument();
 
-    // Cuttings Map & Ledger screen
+    // Cuttings tab sits to the right of Orchard in primary navigation
+    const tabs = screen.getByRole('navigation', { name: 'Primary navigation' }).querySelectorAll('button');
+    expect([...tabs].map((b) => b.textContent)).toEqual(['Harvest', 'Orchard', 'Cuttings', 'Stats', 'Settings']);
     await user.click(screen.getByRole('button', { name: 'Cuttings' }));
-    expect(await screen.findByRole('heading', { name: 'Cuttings Map' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Cuttings' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
     expect(await screen.findByText(/Received from Sam/i)).toBeInTheDocument();
     expect(screen.getByText(/Given to Taylor/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Back' }));
 
-    // Open tree detail and log an event
-    await user.click(screen.getByText('Patio Olympian'));
+    // Return to Orchard tab, open tree detail, and log an event
+    await user.click(screen.getByRole('button', { name: 'Orchard' }));
+    await user.click(await screen.findByText('Patio Olympian'));
     expect(await screen.findByText('Tree History & Care Log')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '+ Log Event' }));
     await user.selectOptions(screen.getByLabelText('Event Type'), 'transplanted-to-ground');

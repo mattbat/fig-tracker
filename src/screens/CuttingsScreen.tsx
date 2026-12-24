@@ -12,13 +12,11 @@ const CuttingsMap = lazy(() => import('../components/CuttingsMap'));
 
 export function CuttingsScreen({
   data,
-  onBack,
   onOpenTree,
   onShareTreeCard,
   onShareCuttingsCard,
 }: {
   data: OrchardData;
-  onBack: () => void;
   onOpenTree: (treeId: string) => void;
   onShareTreeCard: (treeId: string, creditPerson?: string) => void;
   onShareCuttingsCard: () => void;
@@ -73,9 +71,8 @@ export function CuttingsScreen({
   return (
     <div>
       <TopBar
-        title="Cuttings Map"
-        subtitle={`${overallStats.usStatesCoveredCount} / 50 states · ${overallStats.totalCuttingsQuantity} cutting${overallStats.totalCuttingsQuantity === 1 ? '' : 's'}`}
-        back={onBack}
+        title="Cuttings"
+        subtitle={`${overallStats.totalCuttingsQuantity} cutting${overallStats.totalCuttingsQuantity === 1 ? '' : 's'} · ${overallStats.totalExchanges} exchange${overallStats.totalExchanges === 1 ? '' : 's'}`}
         action={
           <>
             {allRecords.length > 0 && (
@@ -151,8 +148,8 @@ export function CuttingsScreen({
           />
           {varieties.length > 0 && (
             <select
-              className="select"
-              style={{ maxWidth: 190, padding: '6px 10px' }}
+              className="select select-sm"
+              style={{ maxWidth: 190 }}
               aria-label="Filter cuttings by variety"
               value={variety}
               onChange={(e) => setVariety(e.target.value)}
@@ -312,8 +309,7 @@ export function CuttingsScreen({
                       <div style={{ fontWeight: 700, marginTop: 6, color: 'var(--plum)' }}>
                         <button
                           type="button"
-                          className="btn-ghost"
-                          style={{ padding: 0, textAlign: 'left' }}
+                          className="btn-link"
                           onClick={(e) => {
                             e.stopPropagation();
                             onOpenTree(c.treeId);
