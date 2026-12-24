@@ -2,6 +2,12 @@
 
 All notable changes to Fig Tracker are recorded here.
 
+## 0.2.1 (2026-12-24)
+
+### Improved
+
+- Moved Cuttings into its own bottom tab next to Orchard with a fig cutting stick icon, redesigned the cuttings share card to highlight shared varieties and totals, standardized button sizes and cleaner tab headers across the app, and added a Check for Updates button in Settings Diagnostics.
+
 ## 0.2.0 (2026-12-24)
 
 ### New
