@@ -17,6 +17,7 @@ import { shareCsv } from '../data/share';
 import { fetchDailyWeatherRange } from '../data/weather';
 import { todayIso } from '../engine/dates';
 import type { OrchardData } from '../hooks/useOrchardData';
+import { applyUpdate, checkForUpdate } from '../pwaUpdate';
 
 export function SettingsScreen({ data }: { data: OrchardData }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -26,6 +27,9 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
   const [errorMsg, setErrorMsg] = useState('');
   const [pendingRestore, setPendingRestore] = useState<Backup | null>(null);
   const [syncingWeather, setSyncingWeather] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState('');
+  const [updateReady, setUpdateReady] = useState(false);
 
   const missingWeatherDates = (() => {
     const dates = new Set<string>();
@@ -110,11 +114,22 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
     }
   };
 
+  const handleCheckForUpdates = async () => {
+    setCheckingUpdate(true);
+    setUpdateMsg('');
+    try {
+      const result = await checkForUpdate();
+      setUpdateMsg(result.message);
+      setUpdateReady(result.status === 'update-available');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
   return (
     <div>
       <TopBar
         title="Settings &amp; Backup"
-        subtitle={`Fig Tracker v${versionLabel()}`}
         action={
           <button type="button" className="btn btn-sm btn-secondary" onClick={() => setShowHelp(true)}>
             Help
@@ -219,6 +234,25 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
             <span>
               {data.trees.length} trees · {data.harvests.length} daily logs · {data.events.length} events · {data.weather.length} weather days
             </span>
+          </div>
+          <div className="row-between" style={{ paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+            <span className="muted" role={updateMsg ? 'status' : undefined} style={{ minWidth: 0 }}>
+              {updateMsg || 'Check for a newer version of Fig Tracker.'}
+            </span>
+            {updateReady ? (
+              <button type="button" className="btn btn-sm btn-olive" onClick={() => void applyUpdate()}>
+                Install Update
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                disabled={checkingUpdate}
+                onClick={() => void handleCheckForUpdates()}
+              >
+                {checkingUpdate ? 'Checking…' : 'Check for Updates'}
+              </button>
+            )}
           </div>
         </div>
       </Section>

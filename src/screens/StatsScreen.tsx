@@ -198,7 +198,6 @@ export function StatsScreen({
     <div>
       <TopBar
         title="Harvest Analytics"
-        subtitle={year === 'all' ? 'All-time orchard stats' : `${year} season breakdown`}
         action={
           total > 0 ? (
             <button type="button" className="btn btn-sm" onClick={() => onShareSeason(year)}>

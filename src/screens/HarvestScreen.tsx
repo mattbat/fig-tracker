@@ -241,7 +241,6 @@ export function HarvestScreen({
     <div>
       <TopBar
         title="Garden Walk"
-        subtitle={selectedDate === today ? 'Logging today’s harvest' : 'Editing a past harvest day'}
         action={
           <button
             type="button"

@@ -35,13 +35,10 @@ export function OrchardScreen({
     });
   }, [data.trees, statusFilter, placementFilter, search]);
 
-  const varietiesCount = useMemo(() => new Set(data.activeTrees.map((t) => t.variety)).size, [data.activeTrees]);
-
   return (
     <div>
       <TopBar
         title="Orchard"
-        subtitle={`${data.activeTrees.length} active tree${data.activeTrees.length === 1 ? '' : 's'} · ${varietiesCount} variet${varietiesCount === 1 ? 'y' : 'ies'}`}
         action={
           <button type="button" className="btn btn-sm" onClick={onAddTree}>
             + Add Tree

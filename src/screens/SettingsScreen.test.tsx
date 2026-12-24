@@ -78,5 +78,9 @@ describe('SettingsScreen', () => {
     expect(await screen.findByText('Using Fig Tracker')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen.queryByText('Using Fig Tracker')).not.toBeInTheDocument());
+
+    // Check for Updates button in Diagnostics
+    await user.click(screen.getByRole('button', { name: 'Check for Updates' }));
+    expect(await screen.findByText(/Automatic updates aren’t active|latest version/i)).toBeInTheDocument();
   });
 });
