@@ -1,0 +1,251 @@
+import { harvestId, isValidIsoDate } from '../engine/dates';
+import type {
+  DailyWeather,
+  FigArtType,
+  GardenLocation,
+  HarvestEntry,
+  LocationSource,
+  Placement,
+  SeasonNote,
+  Tree,
+  TreeEvent,
+  TreeEventType,
+  TreeOrigin,
+} from '../engine/types';
+import { db } from './db';
+
+function makeId(prefix: string): string {
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  return `${prefix}_${Date.now().toString(36)}_${rand}`;
+}
+
+export interface NewTreeInput {
+  name: string;
+  variety: string;
+  placement: Placement;
+  figArt: FigArtType;
+  plantedDate?: string;
+  origin: TreeOrigin;
+  originSource?: string;
+  locationNote?: string;
+  notes?: string;
+}
+
+export async function addTree(input: NewTreeInput): Promise<Tree> {
+  const existing = await db.trees.toArray();
+  const maxOrder = existing.reduce((max, t) => Math.max(max, t.sortOrder), -1);
+  const now = new Date().toISOString();
+  const tree: Tree = {
+    id: makeId('tree'),
+    name: input.name.trim(),
+    variety: input.variety.trim(),
+    placement: input.placement,
+    figArt: input.figArt,
+    ...(input.plantedDate && isValidIsoDate(input.plantedDate) ? { plantedDate: input.plantedDate } : {}),
+    origin: input.origin,
+    ...(input.originSource?.trim() ? { originSource: input.originSource.trim() } : {}),
+    ...(input.locationNote?.trim() ? { locationNote: input.locationNote.trim() } : {}),
+    sortOrder: maxOrder + 1,
+    status: 'active',
+    ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
+    createdAt: now,
+    updatedAt: now,
+  };
+  await db.trees.put(tree);
+  return tree;
+}
+
+export async function updateTree(id: string, patch: Partial<Omit<Tree, 'id' | 'createdAt'>>): Promise<void> {
+  await db.trees.update(id, { ...patch, updatedAt: new Date().toISOString() });
+}
+
+export async function archiveTree(id: string, date: string, reason?: string): Promise<void> {
+  await db.trees.update(id, {
+    status: 'archived',
+    archivedDate: date,
+    archivedReason: reason?.trim() || undefined,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function restoreTree(id: string): Promise<void> {
+  await db.trees.update(id, {
+    status: 'active',
+    archivedDate: undefined,
+    archivedReason: undefined,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function deleteTree(id: string): Promise<void> {
+  await db.transaction('rw', [db.trees, db.harvests, db.events], async () => {
+    await db.trees.delete(id);
+    await db.harvests.where('treeId').equals(id).delete();
+    await db.events.where('treeId').equals(id).delete();
+  });
+}
+
+/** Saves a custom Garden Walk order for the given ordered list of tree IDs. */
+export async function reorderTrees(orderedIds: readonly string[]): Promise<void> {
+  const now = new Date().toISOString();
+  await db.transaction('rw', db.trees, async () => {
+    for (let i = 0; i < orderedIds.length; i++) {
+      await db.trees.update(orderedIds[i]!, { sortOrder: i, updatedAt: now });
+    }
+  });
+}
+
+/**
+ * Sets a tree's daily harvest total.
+ * If `count <= 0`, removes that day's record cleanly.
+ * Returns the previous entry (for Undo support).
+ */
+export async function setDailyHarvest(
+  treeId: string,
+  date: string,
+  count: number,
+  notes?: string,
+): Promise<HarvestEntry | undefined> {
+  const id = harvestId(treeId, date);
+  const previous = await db.harvests.get(id);
+  const normalized = Math.max(0, Math.round(count));
+  if (normalized === 0) {
+    if (previous) await db.harvests.delete(id);
+    return previous;
+  }
+  const cleanNotes = notes !== undefined ? notes.trim() || undefined : previous?.notes;
+  const next: HarvestEntry = {
+    id,
+    treeId,
+    date,
+    count: normalized,
+    ...(cleanNotes ? { notes: cleanNotes } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+  await db.harvests.put(next);
+  return previous;
+}
+
+/** Increments or decrements a tree's daily harvest count. Returns previous entry for Undo. */
+export async function adjustDailyHarvest(treeId: string, date: string, delta: number): Promise<HarvestEntry | undefined> {
+  const id = harvestId(treeId, date);
+  const previous = await db.harvests.get(id);
+  const nextCount = Math.max(0, (previous?.count ?? 0) + delta);
+  await setDailyHarvest(treeId, date, nextCount, previous?.notes);
+  return previous;
+}
+
+/** Restores a prior harvest entry snapshot (used by Undo). */
+export async function restoreHarvestSnapshot(
+  treeId: string,
+  date: string,
+  previous: HarvestEntry | undefined,
+): Promise<void> {
+  const id = harvestId(treeId, date);
+  if (!previous) {
+    await db.harvests.delete(id);
+  } else {
+    await db.harvests.put(previous);
+  }
+}
+
+export interface NewEventInput {
+  treeId: string;
+  date: string;
+  type: TreeEventType;
+  placementAfter?: Placement;
+  person?: string;
+  notes?: string;
+}
+
+/**
+ * Logs a chronological event for a tree. If the event changes placement
+ * (`transplanted-to-ground` or `potted-up` or explicit `placementAfter`),
+ * automatically updates the tree's current placement when this event is the
+ * latest placement transition.
+ */
+export async function addTreeEvent(input: NewEventInput): Promise<TreeEvent> {
+  const placementAfter: Placement | undefined =
+    input.placementAfter ??
+    (input.type === 'transplanted-to-ground' ? 'in-ground' : input.type === 'potted-up' ? 'container' : undefined);
+
+  const event: TreeEvent = {
+    id: makeId('ev'),
+    treeId: input.treeId,
+    date: input.date,
+    type: input.type,
+    ...(placementAfter ? { placementAfter } : {}),
+    ...(input.person?.trim() ? { person: input.person.trim() } : {}),
+    ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
+    createdAt: new Date().toISOString(),
+  };
+
+  await db.transaction('rw', [db.events, db.trees], async () => {
+    await db.events.put(event);
+    if (placementAfter) {
+      const transitions = (await db.events.where('treeId').equals(input.treeId).toArray())
+        .filter((e) => e.placementAfter !== undefined)
+        .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+      const latest = transitions[transitions.length - 1];
+      if (latest?.placementAfter) {
+        await db.trees.update(input.treeId, {
+          placement: latest.placementAfter,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+    }
+  });
+  return event;
+}
+
+export async function deleteTreeEvent(id: string): Promise<void> {
+  await db.events.delete(id);
+}
+
+export async function saveSeasonNote(year: number, notes: string): Promise<void> {
+  const clean = notes.trim();
+  if (!clean) {
+    await db.seasonNotes.delete(year);
+    return;
+  }
+  const entry: SeasonNote = { year, notes: clean, updatedAt: new Date().toISOString() };
+  await db.seasonNotes.put(entry);
+}
+
+export async function saveDailyWeather(record: DailyWeather): Promise<void> {
+  await db.weather.put(record);
+}
+
+export async function saveWeatherBatch(records: readonly DailyWeather[]): Promise<void> {
+  if (records.length === 0) return;
+  await db.weather.bulkPut([...records]);
+}
+
+export async function saveGardenLocation(input: {
+  name: string;
+  address?: string;
+  latitude: number;
+  longitude: number;
+  timeZone: string;
+  source: LocationSource;
+}): Promise<GardenLocation> {
+  const loc: GardenLocation = {
+    id: 'primary',
+    name: input.name.trim() || 'My Orchard',
+    ...(input.address?.trim() ? { address: input.address.trim() } : {}),
+    latitude: Math.round(input.latitude * 10000) / 10000,
+    longitude: Math.round(input.longitude * 10000) / 10000,
+    timeZone: input.timeZone,
+    source: input.source,
+    updatedAt: new Date().toISOString(),
+  };
+  await db.locations.put(loc);
+  return loc;
+}
+
+export async function clearGardenLocation(): Promise<void> {
+  await db.locations.delete('primary');
+}

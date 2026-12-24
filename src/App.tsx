@@ -1,16 +1,123 @@
-import { versionLabel } from './beta';
+import { useEffect, useState } from 'react';
+import { InstallHint } from './components/InstallHint';
+import { ShareCardSheet } from './components/ShareCardSheet';
+import { TreeFormSheet } from './components/TreeFormSheet';
+import { TabBar, type TabId } from './components/ui';
+import { UpdateBanner } from './components/UpdateBanner';
+import { WhatsNew } from './components/WhatsNew';
+import { backupReminderDue, backUp, snoozeReminder } from './data/backup';
+import type { ShareCardKind } from './data/shareCards';
+import { releaseToShow } from './data/whatsNew';
+import { todayIso } from './engine/dates';
+import { useOrchardData } from './hooks/useOrchardData';
+import { HarvestScreen } from './screens/HarvestScreen';
+import { OrchardScreen } from './screens/OrchardScreen';
+import { SettingsScreen } from './screens/SettingsScreen';
+import { StatsScreen } from './screens/StatsScreen';
+import { TreeDetailScreen } from './screens/TreeDetailScreen';
+import { trackAppHeight } from './viewport';
 
 export function App() {
+  const data = useOrchardData();
+  const [tab, setTab] = useState<TabId>('harvest');
+  const [selectedDate, setSelectedDate] = useState<string>(() => todayIso());
+  const [openTreeId, setOpenTreeId] = useState<string | null>(null);
+  const [addingTree, setAddingTree] = useState(false);
+  const [shareCard, setShareCard] = useState<ShareCardKind | null>(null);
+  const [reminderDismissed, setReminderDismissed] = useState(false);
+  const [whatsNewDismissed, setWhatsNewDismissed] = useState(false);
+
+  useEffect(() => trackAppHeight(), []);
+
+  const whatsNew = !whatsNewDismissed && data.loaded ? releaseToShow(data.trees.length > 0) : null;
+
+  const openTree = openTreeId ? data.trees.find((t) => t.id === openTreeId) ?? null : null;
+  const showBackupReminder = !reminderDismissed && data.loaded && backupReminderDue(data.trees.length > 0);
+
   return (
-    <main className="app-shell">
-      <header className="app-header">
-        <h1 className="app-title">Fig Tracker</h1>
-        <span className="app-version">v{versionLabel()}</span>
-      </header>
-      <section className="app-card" aria-label="Orchard overview">
-        <p>Your offline fig orchard harvest journal is ready to grow.</p>
-      </section>
-    </main>
+    <div className="app-root">
+      <UpdateBanner />
+      <InstallHint />
+
+      {showBackupReminder && (
+        <aside className="callout" role="status">
+          <div className="row-between">
+            <span>
+              <strong>Time for a quick backup?</strong> Save a plain-text copy of your orchard to Files or iCloud.
+            </span>
+          </div>
+          <div className="row-wrap" style={{ marginTop: 8 }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={async () => {
+                await backUp();
+                setReminderDismissed(true);
+              }}
+            >
+              Back Up Now
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-secondary"
+              onClick={() => {
+                snoozeReminder();
+                setReminderDismissed(true);
+              }}
+            >
+              Remind in 7 Days
+            </button>
+          </div>
+        </aside>
+      )}
+
+      <main>
+        {openTree ? (
+          <TreeDetailScreen
+            tree={openTree}
+            data={data}
+            onBack={() => setOpenTreeId(null)}
+            onShareTreeCard={(treeId, creditPerson) => setShareCard({ type: 'tree', treeId, creditPerson })}
+          />
+        ) : tab === 'harvest' ? (
+          <HarvestScreen
+            data={data}
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
+            onAddTree={() => setAddingTree(true)}
+            onOpenTree={(id) => setOpenTreeId(id)}
+            onShareDaily={(date) => setShareCard({ type: 'daily', date })}
+          />
+        ) : tab === 'orchard' ? (
+          <OrchardScreen
+            data={data}
+            onAddTree={() => setAddingTree(true)}
+            onOpenTree={(id) => setOpenTreeId(id)}
+            onShareTreeCard={(treeId, creditPerson) => setShareCard({ type: 'tree', treeId, creditPerson })}
+          />
+        ) : tab === 'stats' ? (
+          <StatsScreen
+            data={data}
+            onOpenTree={(id) => setOpenTreeId(id)}
+            onShareSeason={(year) => setShareCard({ type: 'season', year })}
+          />
+        ) : (
+          <SettingsScreen data={data} />
+        )}
+      </main>
+
+      <TabBar
+        active={tab}
+        onChange={(next) => {
+          setOpenTreeId(null);
+          setTab(next);
+        }}
+      />
+
+      {addingTree && <TreeFormSheet onClose={() => setAddingTree(false)} />}
+      {shareCard && <ShareCardSheet kind={shareCard} data={data} onClose={() => setShareCard(null)} />}
+      {whatsNew && <WhatsNew release={whatsNew} onClose={() => setWhatsNewDismissed(true)} />}
+    </div>
   );
 }
 

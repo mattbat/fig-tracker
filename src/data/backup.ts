@@ -1,0 +1,249 @@
+import { enrichHarvests } from '../engine/analytics';
+import type { DailyWeather, GardenLocation, HarvestEntry, SeasonNote, Tree, TreeEvent } from '../engine/types';
+import { db } from './db';
+import { shareFile } from './share';
+import {
+  isValidDailyWeather,
+  isValidGardenLocation,
+  isValidHarvest,
+  isValidSeasonNote,
+  isValidTree,
+  isValidTreeEvent,
+} from './validate';
+
+export const BACKUP_FORMAT = 'fig-tracker-backup';
+export const BACKUP_VERSION = 1;
+
+export interface Backup {
+  format: typeof BACKUP_FORMAT;
+  version: number;
+  exportedAt: string;
+  trees: Tree[];
+  harvests: HarvestEntry[];
+  events: TreeEvent[];
+  seasonNotes: SeasonNote[];
+  weather: DailyWeather[];
+  location?: GardenLocation | null;
+}
+
+export async function createBackup(): Promise<Backup> {
+  const [trees, harvests, events, seasonNotes, weather, location] = await Promise.all([
+    db.trees.toArray(),
+    db.harvests.toArray(),
+    db.events.toArray(),
+    db.seasonNotes.toArray(),
+    db.weather.toArray(),
+    db.locations.get('primary'),
+  ]);
+  return {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    exportedAt: new Date().toISOString(),
+    trees: trees.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)),
+    harvests: harvests.sort((a, b) => a.date.localeCompare(b.date) || a.treeId.localeCompare(b.treeId)),
+    events: events.sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt)),
+    seasonNotes: seasonNotes.sort((a, b) => a.year - b.year),
+    weather: weather.sort((a, b) => a.date.localeCompare(b.date)),
+    ...(location ? { location } : {}),
+  };
+}
+
+export function backupFileName(backup: Backup): string {
+  const date = backup.exportedAt.slice(0, 10);
+  return `fig-tracker-backup-${date}.json`;
+}
+
+export type ParseResult = { ok: true; backup: Backup } | { ok: false; message: string };
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+
+export function parseBackup(text: string): ParseResult {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { ok: false, message: "This file isn't valid JSON and can't be read." };
+  }
+  if (!isObject(data) || data.format !== BACKUP_FORMAT) {
+    return { ok: false, message: "This file isn't a Fig Tracker backup." };
+  }
+  if (typeof data.version !== 'number' || data.version > BACKUP_VERSION || data.version < 1) {
+    return { ok: false, message: 'This backup was made by a newer version of Fig Tracker. Update the app, then try again.' };
+  }
+
+  const trees = data.trees ?? [];
+  const harvests = data.harvests ?? [];
+  const events = data.events ?? [];
+  const seasonNotes = data.seasonNotes ?? [];
+  const weather = data.weather ?? [];
+  const location = data.location ?? undefined;
+
+  if (
+    !Array.isArray(trees) ||
+    !Array.isArray(harvests) ||
+    !Array.isArray(events) ||
+    !Array.isArray(seasonNotes) ||
+    !Array.isArray(weather) ||
+    !trees.every(isValidTree) ||
+    !harvests.every(isValidHarvest) ||
+    !events.every(isValidTreeEvent) ||
+    !seasonNotes.every(isValidSeasonNote) ||
+    !weather.every(isValidDailyWeather) ||
+    (location !== undefined && location !== null && !isValidGardenLocation(location))
+  ) {
+    return { ok: false, message: 'This backup file is damaged or incomplete and cannot be restored.' };
+  }
+
+  return {
+    ok: true,
+    backup: {
+      format: BACKUP_FORMAT,
+      version: data.version,
+      exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : new Date().toISOString(),
+      trees,
+      harvests,
+      events,
+      seasonNotes,
+      weather,
+      ...(location ? { location } : {}),
+    },
+  };
+}
+
+export type RestoreMode = 'replace' | 'merge';
+
+export interface RestoreSummary {
+  trees: number;
+  harvests: number;
+  events: number;
+  weather: number;
+}
+
+export async function restoreBackup(backup: Backup, mode: RestoreMode): Promise<RestoreSummary> {
+  await db.transaction(
+    'rw',
+    [db.trees, db.harvests, db.events, db.seasonNotes, db.weather, db.locations],
+    async () => {
+      if (mode === 'replace') {
+        await Promise.all([
+          db.trees.clear(),
+          db.harvests.clear(),
+          db.events.clear(),
+          db.seasonNotes.clear(),
+          db.weather.clear(),
+          db.locations.clear(),
+        ]);
+      }
+      if (backup.trees.length > 0) await db.trees.bulkPut(backup.trees);
+      if (backup.harvests.length > 0) await db.harvests.bulkPut(backup.harvests);
+      if (backup.events.length > 0) await db.events.bulkPut(backup.events);
+      if (backup.seasonNotes.length > 0) await db.seasonNotes.bulkPut(backup.seasonNotes);
+      if (backup.weather.length > 0) await db.weather.bulkPut(backup.weather);
+      if (backup.location) await db.locations.put(backup.location);
+    },
+  );
+  return {
+    trees: backup.trees.length,
+    harvests: backup.harvests.length,
+    events: backup.events.length,
+    weather: backup.weather.length,
+  };
+}
+
+/** Exports all harvests as a flat CSV table (date, tree, variety, placement, count, weather, notes). */
+export async function exportHarvestsCsv(): Promise<string> {
+  const [trees, harvests, events, weather] = await Promise.all([
+    db.trees.toArray(),
+    db.harvests.toArray(),
+    db.events.toArray(),
+    db.weather.toArray(),
+  ]);
+  const weatherMap = new Map(weather.map((w) => [w.date, w]));
+  const enriched = enrichHarvests(trees, harvests, events);
+  const esc = (val: string | number | null | undefined) => {
+    const s = val === null || val === undefined ? '' : String(val);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const header = ['Date', 'Tree', 'Variety', 'PlacementAtHarvest', 'Count', 'HighF', 'LowF', 'PrecipIn', 'Notes'];
+  const rows = enriched.map((e) => {
+    const w = weatherMap.get(e.date);
+    return [
+      e.date,
+      e.treeName,
+      e.variety,
+      e.placementAtHarvest,
+      e.count,
+      w?.tempHighF ?? '',
+      w?.tempLowF ?? '',
+      w?.precipIn ?? '',
+      e.notes ?? '',
+    ]
+      .map(esc)
+      .join(',');
+  });
+  return [header.join(','), ...rows].join('\n') + '\n';
+}
+
+// 30-day backup reminder (modeled on next5 B3)
+const LAST_BACKUP_KEY = 'fig-tracker.lastBackupAt';
+const SNOOZE_KEY = 'fig-tracker.backupReminderSnoozedUntil';
+const DAY = 24 * 60 * 60 * 1000;
+export const REMIND_AFTER_DAYS = 30;
+export const SNOOZE_DAYS = 7;
+
+function readNum(key: string): number | null {
+  try {
+    const v = Number(localStorage.getItem(key));
+    return Number.isFinite(v) && v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeNum(key: string, value: number): void {
+  try {
+    localStorage.setItem(key, String(value));
+  } catch {
+    // Private browsing or quota full
+  }
+}
+
+export function lastBackupAt(): number | null {
+  return readNum(LAST_BACKUP_KEY);
+}
+
+export function formatBackupDate(time: number | null): string {
+  if (time === null) return 'Never';
+  return new Date(time).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+export function backedUpRecently(now = Date.now()): boolean {
+  const last = lastBackupAt();
+  return last !== null && now - last < DAY;
+}
+
+export function markBackedUp(now = Date.now()): void {
+  writeNum(LAST_BACKUP_KEY, now);
+}
+
+export function snoozeReminder(now = Date.now()): void {
+  writeNum(SNOOZE_KEY, now + SNOOZE_DAYS * DAY);
+}
+
+export function backupReminderDue(hasData: boolean, now = Date.now()): boolean {
+  if (!hasData) return false;
+  const snoozed = readNum(SNOOZE_KEY);
+  if (snoozed !== null && now < snoozed) return false;
+  const last = lastBackupAt();
+  return last === null || now - last > REMIND_AFTER_DAYS * DAY;
+}
+
+export async function backUp(): Promise<string> {
+  const backup = await createBackup();
+  const outcome = await shareFile(backupFileName(backup), JSON.stringify(backup, null, 2));
+  if (outcome === 'cancelled') return 'Backup cancelled.';
+  markBackedUp();
+  return outcome === 'shared'
+    ? 'Backup ready. Make sure you saved it somewhere safe, like Files or iCloud Drive.'
+    : 'Backup file downloaded.';
+}

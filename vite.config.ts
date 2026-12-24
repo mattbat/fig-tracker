@@ -43,8 +43,8 @@ function betaPage(): Plugin {
   };
 }
 
-const LOGIC_TESTS = ['src/engine/**/*.test.ts', 'src/domain/**/*.test.ts'];
-const DATA_TESTS = ['src/data/**/*.test.ts'];
+const LOGIC_TESTS = ['src/engine/**/*.test.ts', 'src/art/**/*.test.ts'];
+const DATA_TESTS = ['src/data/repo.test.ts', 'src/data/backup.test.ts', 'src/data/weather.test.ts'];
 
 export default defineConfig({
   base,

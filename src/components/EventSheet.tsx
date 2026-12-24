@@ -1,0 +1,94 @@
+import { useState } from 'react';
+import { addTreeEvent } from '../data/repo';
+import { todayIso } from '../engine/dates';
+import { EVENT_META } from '../engine/eventMeta';
+import type { Tree, TreeEventType } from '../engine/types';
+import { Sheet } from './ui';
+
+const EVENT_TYPES = Object.keys(EVENT_META) as TreeEventType[];
+
+export function EventSheet({ tree, onClose }: { tree: Tree; onClose: () => void }) {
+  const [date, setDate] = useState(todayIso());
+  const [type, setType] = useState<TreeEventType>('fertilized');
+  const [person, setPerson] = useState('');
+  const [notes, setNotes] = useState('');
+
+  const needsPerson = type === 'cutting-given' || type === 'cutting-received';
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await addTreeEvent({
+      treeId: tree.id,
+      date,
+      type,
+      ...(needsPerson && person.trim() ? { person: person.trim() } : {}),
+      notes: notes.trim() || undefined,
+    });
+    onClose();
+  };
+
+  return (
+    <Sheet title={`Log Event · ${tree.name}`} onClose={onClose}>
+      <form className="stack" onSubmit={(e) => void handleSave(e)}>
+        <div className="field-grid">
+          <div className="field">
+            <label className="field-label" htmlFor="ev-date">
+              Date
+            </label>
+            <input id="ev-date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} required />
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="ev-type">
+              Event Type
+            </label>
+            <select id="ev-type" className="select" value={type} onChange={(e) => setType(e.target.value as TreeEventType)}>
+              {EVENT_TYPES.map((k) => (
+                <option key={k} value={k}>
+                  {EVENT_META[k].icon} {EVENT_META[k].label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {(type === 'transplanted-to-ground' || type === 'potted-up') && (
+          <p className="callout" style={{ margin: 0 }}>
+            Logging this event automatically updates {tree.name}’s current placement while keeping earlier harvests tagged under its previous placement.
+          </p>
+        )}
+
+        {needsPerson && (
+          <div className="field">
+            <label className="field-label" htmlFor="ev-person">
+              {type === 'cutting-given' ? 'Given To' : 'Received From'}
+            </label>
+            <input
+              id="ev-person"
+              className="input"
+              placeholder="Friend’s name"
+              value={person}
+              onChange={(e) => setPerson(e.target.value)}
+            />
+          </div>
+        )}
+
+        <div className="field">
+          <label className="field-label" htmlFor="ev-notes">
+            Details / Notes
+          </label>
+          <textarea
+            id="ev-notes"
+            className="textarea"
+            placeholder="e.g., 15-gal fabric pot with pine bark mix, or 3 lignified cuttings…"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+        </div>
+
+        <button type="submit" className="btn btn-wide">
+          Save Event
+        </button>
+      </form>
+    </Sheet>
+  );
+}
