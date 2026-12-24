@@ -286,7 +286,11 @@ export function TreeDetailScreen({
                       Remove
                     </button>
                   </div>
-                  <div className="muted">{formatDisplayDate(ev.date)}</div>
+                  <div className="muted">
+                    {formatDisplayDate(ev.date)}
+                    {ev.quantity && ev.quantity > 1 ? ` · ×${ev.quantity}` : ''}
+                    {ev.location ? ` · 📍 ${ev.location.label}` : ''}
+                  </div>
                   {ev.notes && <p style={{ margin: '6px 0 0', fontSize: '0.86rem' }}>{ev.notes}</p>}
                 </div>
               );
@@ -347,8 +351,8 @@ export function TreeDetailScreen({
         </ChartLightbox>
       )}
 
-      {editing && <TreeFormSheet tree={tree} onClose={() => setEditing(false)} />}
-      {addingEvent && <EventSheet tree={tree} onClose={() => setAddingEvent(false)} />}
+      {editing && <TreeFormSheet tree={tree} homeLocation={data.location} onClose={() => setEditing(false)} />}
+      {addingEvent && <EventSheet tree={tree} homeLocation={data.location} onClose={() => setAddingEvent(false)} />}
 
       {archiving && (
         <Sheet title={`Archive ${tree.name}`} onClose={() => setArchiving(false)} hideDone>

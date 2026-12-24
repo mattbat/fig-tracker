@@ -28,9 +28,13 @@ test('full orchard workflow: add trees, log figs, view stats, share card, and ba
   await expect(page.getByAltText('Shareable harvest card preview')).toBeVisible();
   await page.getByRole('button', { name: 'Done' }).click();
 
-  // Check Orchard & Tree Detail
+  // Check Orchard, Cuttings Map, & Tree Detail
   await page.getByRole('button', { name: /Orchard/ }).click();
   await expect(page.getByText('Celeste')).toBeVisible();
+  await page.getByRole('button', { name: 'Cuttings' }).click();
+  await expect(page.getByRole('heading', { name: 'Cuttings Map' })).toBeVisible();
+  await expect(page.getByText('0 / 50', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.getByText('Celeste').click();
   await expect(page.getByText('Tree History & Care Log')).toBeVisible();
   await page.getByRole('button', { name: 'Back', exact: true }).click();

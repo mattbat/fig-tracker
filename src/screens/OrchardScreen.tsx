@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { CuttingsSheet } from '../components/CuttingsSheet';
 import { EmptyState, FigPortrait, PlacementBadge, Segmented, TopBar } from '../components/ui';
 import { computeTreeLifetimeStats } from '../engine/analytics';
 import type { Placement, TreeStatus } from '../engine/types';
@@ -9,17 +8,16 @@ export function OrchardScreen({
   data,
   onAddTree,
   onOpenTree,
-  onShareTreeCard,
+  onOpenCuttings,
 }: {
   data: OrchardData;
   onAddTree: () => void;
   onOpenTree: (treeId: string) => void;
-  onShareTreeCard: (treeId: string, creditPerson?: string) => void;
+  onOpenCuttings: () => void;
 }) {
   const [statusFilter, setStatusFilter] = useState<TreeStatus>('active');
   const [placementFilter, setPlacementFilter] = useState<'all' | Placement>('all');
   const [search, setSearch] = useState('');
-  const [showCuttings, setShowCuttings] = useState(false);
 
   const lifetimeByTree = useMemo(() => {
     const map = new Map<string, number>();
@@ -48,7 +46,7 @@ export function OrchardScreen({
         subtitle={`${data.activeTrees.length} active tree${data.activeTrees.length === 1 ? '' : 's'} · ${varietiesCount} variet${varietiesCount === 1 ? 'y' : 'ies'}`}
         action={
           <>
-            <button type="button" className="btn btn-sm btn-secondary" onClick={() => setShowCuttings(true)}>
+            <button type="button" className="btn btn-sm btn-secondary" onClick={onOpenCuttings}>
               Cuttings
             </button>
             <button type="button" className="btn btn-sm" onClick={onAddTree}>
@@ -144,15 +142,6 @@ export function OrchardScreen({
             );
           })}
         </div>
-      )}
-
-      {showCuttings && (
-        <CuttingsSheet
-          data={data}
-          onClose={() => setShowCuttings(false)}
-          onOpenTree={onOpenTree}
-          onShareTreeCard={onShareTreeCard}
-        />
       )}
     </div>
   );

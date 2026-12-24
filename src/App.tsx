@@ -10,6 +10,7 @@ import type { ShareCardKind } from './data/shareCards';
 import { releaseToShow } from './data/whatsNew';
 import { todayIso } from './engine/dates';
 import { useOrchardData } from './hooks/useOrchardData';
+import { CuttingsScreen } from './screens/CuttingsScreen';
 import { HarvestScreen } from './screens/HarvestScreen';
 import { OrchardScreen } from './screens/OrchardScreen';
 import { RecordsScreen } from './screens/RecordsScreen';
@@ -24,6 +25,7 @@ export function App() {
   const [selectedDate, setSelectedDate] = useState<string>(() => todayIso());
   const [openTreeId, setOpenTreeId] = useState<string | null>(null);
   const [showRecords, setShowRecords] = useState(false);
+  const [showCuttings, setShowCuttings] = useState(false);
   const [addingTree, setAddingTree] = useState(false);
   const [shareCard, setShareCard] = useState<ShareCardKind | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
@@ -88,6 +90,17 @@ export function App() {
             onBack={() => setOpenTreeId(null)}
             onShareTreeCard={(treeId, creditPerson) => setShareCard({ type: 'tree', treeId, creditPerson })}
           />
+        ) : showCuttings ? (
+          <CuttingsScreen
+            data={data}
+            onBack={() => setShowCuttings(false)}
+            onOpenTree={(id) => {
+              setShowCuttings(false);
+              setOpenTreeId(id);
+            }}
+            onShareTreeCard={(treeId, creditPerson) => setShareCard({ type: 'tree', treeId, creditPerson })}
+            onShareCuttingsCard={() => setShareCard({ type: 'cuttings' })}
+          />
         ) : showRecords ? (
           <RecordsScreen
             data={data}
@@ -111,7 +124,7 @@ export function App() {
             data={data}
             onAddTree={() => setAddingTree(true)}
             onOpenTree={(id) => setOpenTreeId(id)}
-            onShareTreeCard={(treeId, creditPerson) => setShareCard({ type: 'tree', treeId, creditPerson })}
+            onOpenCuttings={() => setShowCuttings(true)}
           />
         ) : tab === 'stats' ? (
           <StatsScreen
@@ -130,11 +143,12 @@ export function App() {
         onChange={(next) => {
           setOpenTreeId(null);
           setShowRecords(false);
+          setShowCuttings(false);
           setTab(next);
         }}
       />
 
-      {addingTree && <TreeFormSheet onClose={() => setAddingTree(false)} />}
+      {addingTree && <TreeFormSheet homeLocation={data.location} onClose={() => setAddingTree(false)} />}
       {shareCard && <ShareCardSheet kind={shareCard} data={data} onClose={() => setShareCard(null)} />}
       {whatsNew && <WhatsNew release={whatsNew} onClose={() => setWhatsNewDismissed(true)} />}
     </div>

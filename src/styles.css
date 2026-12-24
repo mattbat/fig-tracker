@@ -1447,3 +1447,77 @@ input[type='date'].input {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* Cuttings Map & States Covered */
+.map-box {
+  width: 100%;
+  height: 220px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  z-index: 1;
+}
+
+.cuttings-map-box {
+  width: 100%;
+  height: 310px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--card-warm);
+  z-index: 1;
+}
+
+.leaflet-container {
+  font-family: var(--sans);
+  z-index: 1;
+}
+
+.state-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.state-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.state-chip.state-given {
+  background: var(--terracotta-soft);
+  color: #7c4218;
+  border-color: rgba(184, 112, 57, 0.35);
+}
+
+.state-chip.state-received {
+  background: var(--olive-soft);
+  color: #3d4d24;
+  border-color: rgba(93, 112, 62, 0.35);
+}
+
+.state-chip.state-both {
+  background: rgba(63, 31, 58, 0.12);
+  color: var(--plum);
+  border-color: rgba(63, 31, 58, 0.35);
+}
+
+.state-chip.selected {
+  box-shadow: 0 0 0 2px var(--plum);
+}
+
+.cutting-card {
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.cutting-card.selected {
+  border-color: var(--plum);
+  box-shadow: 0 0 0 2px rgba(63, 31, 58, 0.18);
+}

@@ -1,5 +1,6 @@
 import { figArtUrl } from '../art/figs';
 import {
+  buildCuttingsLedger,
   computeTreeLifetimeStats,
   dailyTotals,
   monthlyTotals,
@@ -7,14 +8,16 @@ import {
   rankByTree,
   totalCount,
 } from '../engine/analytics';
+import { computeCuttingsGeoStats, US_STATES } from '../engine/cuttingsGeo';
 import { formatDisplayDate, MONTH_SHORT } from '../engine/dates';
-import type { DailyWeather, EnrichedHarvest, FigArtType, Tree } from '../engine/types';
+import type { DailyWeather, EnrichedHarvest, FigArtType, GardenLocation, Tree, TreeEvent } from '../engine/types';
 import { describeWeatherCode } from './weather';
 
 export type ShareCardKind =
   | { type: 'daily'; date: string }
   | { type: 'season'; year: number | 'all' }
-  | { type: 'tree'; treeId: string; creditPerson?: string };
+  | { type: 'tree'; treeId: string; creditPerson?: string }
+  | { type: 'cuttings' };
 
 const W = 1080;
 const H = 1350;
@@ -119,11 +122,15 @@ export async function renderShareCardPng(
   {
     trees,
     enriched,
+    events = [],
+    location = null,
     weatherByDate,
     caption,
   }: {
     trees: readonly Tree[];
     enriched: readonly EnrichedHarvest[];
+    events?: readonly TreeEvent[];
+    location?: GardenLocation | null;
     weatherByDate: Map<string, DailyWeather>;
     caption?: string;
   },
@@ -294,7 +301,7 @@ export async function renderShareCardPng(
       ctx.fillText(`“${caption.trim().slice(0, 64)}”`, W / 2, 1222);
     }
     filename = `fig-season-${kind.year}.png`;
-  } else {
+  } else if (kind.type === 'tree') {
     const tree = trees.find((t) => t.id === kind.treeId);
     if (!tree) throw new Error('Tree not found.');
     const stats = computeTreeLifetimeStats(tree.id, enriched);
@@ -332,6 +339,111 @@ export async function renderShareCardPng(
       ctx.fillText(`“${caption.trim().slice(0, 64)}”`, W / 2, 1074);
     }
     filename = `fig-tree-${tree.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
+  } else {
+    // Cuttings Network / States Covered Card with stylized 50-state tile cartogram
+    const ledger = buildCuttingsLedger(trees, events, location);
+    const stats = computeCuttingsGeoStats(ledger, location);
+    const stateMap = new Map(stats.statesCovered.map((s) => [s.code, s]));
+
+    drawParchmentFrame(
+      ctx,
+      'Fig Cuttings Network',
+      `${stats.usStatesCoveredCount} / 50 States`,
+      `${stats.totalCuttingsQuantity} Cutting${stats.totalCuttingsQuantity === 1 ? '' : 's'} Shared Across ${stats.totalExchanges} Exchange${stats.totalExchanges === 1 ? '' : 's'}`,
+    );
+
+    // Stylized 50-state tile cartogram box
+    const mapX = 96;
+    const mapY = 294;
+    const mapW = W - 192;
+    const mapH = 588;
+    drawRoundedRect(ctx, mapX, mapY, mapW, mapH, 28);
+    ctx.fillStyle = 'rgba(255, 253, 248, 0.9)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(63, 31, 58, 0.14)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const cols = 11;
+    const tileStep = Math.floor((mapW - 64) / cols);
+    const tileSize = tileStep - 8;
+    const startX = mapX + Math.round((mapW - cols * tileStep + 8) / 2);
+    const startY = mapY + 34;
+
+    for (const st of US_STATES) {
+      const info = stateMap.get(st.code);
+      const tx = startX + st.col * tileStep;
+      const ty = startY + st.row * tileStep;
+      let fill = '#ECE2CE';
+      let ink = '#8B796A';
+      if (info) {
+        if (info.given > 0 && info.received > 0) {
+          fill = '#3F1F3A';
+          ink = '#FDF9F0';
+        } else if (info.given > 0) {
+          fill = '#C9884B';
+          ink = '#FDF9F0';
+        } else {
+          fill = '#5D703E';
+          ink = '#FDF9F0';
+        }
+      }
+      drawRoundedRect(ctx, tx, ty, tileSize, tileSize, 10);
+      ctx.fillStyle = fill;
+      ctx.fill();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = ink;
+      ctx.font = info ? '700 22px -apple-system, sans-serif' : '600 20px -apple-system, sans-serif';
+      ctx.fillText(st.code, tx + tileSize / 2, ty + tileSize / 2 + 8);
+    }
+
+    // Legend inside cartogram card
+    const legendY = mapY + mapH - 28;
+    const legendItems = [
+      { label: 'Given Away', color: '#C9884B', x: mapX + 160 },
+      { label: 'Received', color: '#5D703E', x: mapX + 410 },
+      { label: 'Both', color: '#3F1F3A', x: mapX + 640 },
+    ];
+    for (const item of legendItems) {
+      drawRoundedRect(ctx, item.x, legendY - 16, 20, 20, 5);
+      ctx.fillStyle = item.color;
+      ctx.fill();
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#4E3F37';
+      ctx.font = '600 21px -apple-system, sans-serif';
+      ctx.fillText(item.label, item.x + 28, legendY);
+    }
+
+    // Stat pills
+    const farthest = Math.max(
+      stats.farthestGiven?.distanceMiles ?? 0,
+      stats.farthestReceived?.distanceMiles ?? 0,
+    );
+    const pillY = 918;
+    drawStatPill(ctx, 100, pillY, 276, 132, 'Given Away', String(stats.givenQuantity));
+    drawStatPill(ctx, 402, pillY, 276, 132, 'Received', String(stats.receivedQuantity));
+    drawStatPill(ctx, 704, pillY, 276, 132, 'Farthest Reach', farthest > 0 ? `${farthest.toLocaleString()} mi` : '—');
+
+    // Top states summary
+    if (stats.statesCovered.length > 0) {
+      const topStates = stats.statesCovered
+        .slice(0, 6)
+        .map((s) => `${s.code} (${s.total})`)
+        .join('  ·  ');
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#3F1F3A';
+      ctx.font = '600 26px Georgia, serif';
+      ctx.fillText(topStates, W / 2, 1118);
+    }
+
+    if (caption?.trim()) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#6C5B4F';
+      ctx.font = 'italic 26px Georgia, serif';
+      ctx.fillText(`“${caption.trim().slice(0, 64)}”`, W / 2, 1184);
+    }
+    filename = 'fig-cuttings-states-card.png';
   }
 
   const dataUrl = canvas.toDataURL('image/png');

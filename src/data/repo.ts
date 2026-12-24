@@ -1,5 +1,6 @@
 import { harvestId, isValidIsoDate } from '../engine/dates';
 import type {
+  CuttingLocation,
   DailyWeather,
   FigArtType,
   GardenLocation,
@@ -30,6 +31,7 @@ export interface NewTreeInput {
   plantedDate?: string;
   origin: TreeOrigin;
   originSource?: string;
+  originLocation?: CuttingLocation;
   locationNote?: string;
   notes?: string;
 }
@@ -47,6 +49,7 @@ export async function addTree(input: NewTreeInput): Promise<Tree> {
     ...(input.plantedDate && isValidIsoDate(input.plantedDate) ? { plantedDate: input.plantedDate } : {}),
     origin: input.origin,
     ...(input.originSource?.trim() ? { originSource: input.originSource.trim() } : {}),
+    ...(input.originLocation ? { originLocation: input.originLocation } : {}),
     ...(input.locationNote?.trim() ? { locationNote: input.locationNote.trim() } : {}),
     sortOrder: maxOrder + 1,
     status: 'active',
@@ -158,6 +161,8 @@ export interface NewEventInput {
   type: TreeEventType;
   placementAfter?: Placement;
   person?: string;
+  location?: CuttingLocation;
+  quantity?: number;
   notes?: string;
 }
 
@@ -172,6 +177,8 @@ export async function addTreeEvent(input: NewEventInput): Promise<TreeEvent> {
     input.placementAfter ??
     (input.type === 'transplanted-to-ground' ? 'in-ground' : input.type === 'potted-up' ? 'container' : undefined);
 
+  const cleanQty = input.quantity !== undefined && input.quantity > 0 ? Math.round(input.quantity) : undefined;
+
   const event: TreeEvent = {
     id: makeId('ev'),
     treeId: input.treeId,
@@ -179,6 +186,8 @@ export async function addTreeEvent(input: NewEventInput): Promise<TreeEvent> {
     type: input.type,
     ...(placementAfter ? { placementAfter } : {}),
     ...(input.person?.trim() ? { person: input.person.trim() } : {}),
+    ...(input.location ? { location: input.location } : {}),
+    ...(cleanQty ? { quantity: cleanQty } : {}),
     ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
     createdAt: new Date().toISOString(),
   };
@@ -199,6 +208,13 @@ export async function addTreeEvent(input: NewEventInput): Promise<TreeEvent> {
     }
   });
   return event;
+}
+
+export async function updateTreeEvent(
+  id: string,
+  patch: Partial<Omit<TreeEvent, 'id' | 'createdAt'>>,
+): Promise<void> {
+  await db.events.update(id, patch);
 }
 
 export async function deleteTreeEvent(id: string): Promise<void> {

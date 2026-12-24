@@ -1,3 +1,4 @@
+import { haversineMiles } from './cuttingsGeo';
 import { dayOfYear, daysInMonth, formatIsoDate, parseIsoDate } from './dates';
 import type {
   AnalyticsFilter,
@@ -5,6 +6,7 @@ import type {
   DailyWeather,
   EnrichedHarvest,
   FigArtType,
+  GardenLocation,
   HarvestEntry,
   HeatmapCell,
   Milestone,
@@ -734,10 +736,17 @@ export function computePersonalRecordsAndMilestones(
 }
 
 /** Collects all cuttings received (from tree origin or events) and given away (from events). */
-export function buildCuttingsLedger(trees: readonly Tree[], events: readonly TreeEvent[]): CuttingRecord[] {
+export function buildCuttingsLedger(
+  trees: readonly Tree[],
+  events: readonly TreeEvent[],
+  homeLocation?: Pick<GardenLocation, 'latitude' | 'longitude'> | null,
+): CuttingRecord[] {
   const treeMap = new Map(trees.map((t) => [t.id, t]));
   const records: CuttingRecord[] = [];
   const seenReceivedTreeIds = new Set<string>();
+
+  const distOf = (loc?: { latitude: number; longitude: number }) =>
+    loc && homeLocation ? haversineMiles(homeLocation.latitude, homeLocation.longitude, loc.latitude, loc.longitude) : undefined;
 
   for (const ev of events) {
     if (ev.type !== 'cutting-given' && ev.type !== 'cutting-received') continue;
@@ -746,12 +755,15 @@ export function buildCuttingsLedger(trees: readonly Tree[], events: readonly Tre
     if (ev.type === 'cutting-received') seenReceivedTreeIds.add(tree.id);
     records.push({
       id: ev.id,
+      sourceKind: 'event',
       direction: ev.type === 'cutting-given' ? 'given' : 'received',
       treeId: tree.id,
       treeName: tree.name,
       variety: tree.variety,
       person: ev.person?.trim() || 'Unknown',
       date: ev.date,
+      quantity: Math.max(1, Math.round(ev.quantity ?? 1)),
+      ...(ev.location ? { location: ev.location, distanceMiles: distOf(ev.location) } : {}),
       notes: ev.notes,
     });
   }
@@ -760,12 +772,15 @@ export function buildCuttingsLedger(trees: readonly Tree[], events: readonly Tre
     if (tree.origin === 'cutting-received' && !seenReceivedTreeIds.has(tree.id)) {
       records.push({
         id: `origin::${tree.id}`,
+        sourceKind: 'tree-origin',
         direction: 'received',
         treeId: tree.id,
         treeName: tree.name,
         variety: tree.variety,
         person: tree.originSource?.trim() || 'Unknown',
         date: tree.plantedDate,
+        quantity: 1,
+        ...(tree.originLocation ? { location: tree.originLocation, distanceMiles: distOf(tree.originLocation) } : {}),
         notes: tree.notes,
       });
     }

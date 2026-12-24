@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { FIG_ART_OPTIONS, figArtUrl, guessFigArt } from '../art/figs';
 import { addTree, updateTree } from '../data/repo';
-import type { FigArtType, Placement, Tree, TreeOrigin } from '../engine/types';
+import type { CuttingLocation, FigArtType, GardenLocation, Placement, Tree, TreeOrigin } from '../engine/types';
+import { CuttingLocationPicker } from './CuttingLocationPicker';
 import { Segmented, Sheet } from './ui';
 
 const ORIGINS: { value: TreeOrigin; label: string }[] = [
@@ -15,10 +16,12 @@ const ORIGINS: { value: TreeOrigin; label: string }[] = [
 
 export function TreeFormSheet({
   tree,
+  homeLocation,
   onClose,
   onSaved,
 }: {
   tree?: Tree;
+  homeLocation?: GardenLocation | null;
   onClose: () => void;
   onSaved?: (savedId: string) => void;
 }) {
@@ -30,6 +33,7 @@ export function TreeFormSheet({
   const [plantedDate, setPlantedDate] = useState(tree?.plantedDate ?? '');
   const [origin, setOrigin] = useState<TreeOrigin>(tree?.origin ?? 'purchased');
   const [originSource, setOriginSource] = useState(tree?.originSource ?? '');
+  const [originLocation, setOriginLocation] = useState<CuttingLocation | undefined>(tree?.originLocation);
   const [locationNote, setLocationNote] = useState(tree?.locationNote ?? '');
   const [notes, setNotes] = useState(tree?.notes ?? '');
   const [error, setError] = useState('');
@@ -59,6 +63,7 @@ export function TreeFormSheet({
         plantedDate: plantedDate || undefined,
         origin,
         originSource: originSource.trim() || undefined,
+        originLocation: origin === 'cutting-received' ? originLocation : undefined,
         locationNote: locationNote.trim() || undefined,
         notes: notes.trim() || undefined,
       });
@@ -72,6 +77,7 @@ export function TreeFormSheet({
         plantedDate: plantedDate || undefined,
         origin,
         originSource: originSource.trim() || undefined,
+        originLocation: origin === 'cutting-received' ? originLocation : undefined,
         locationNote: locationNote.trim() || undefined,
         notes: notes.trim() || undefined,
       });
@@ -205,6 +211,10 @@ export function TreeFormSheet({
             />
           </div>
         </div>
+
+        {origin === 'cutting-received' && (
+          <CuttingLocationPicker value={originLocation} homeLocation={homeLocation} onChange={setOriginLocation} />
+        )}
 
         <div className="field">
           <label className="field-label" htmlFor="tree-notes">

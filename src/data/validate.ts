@@ -1,5 +1,6 @@
 import { isValidIsoDate } from '../engine/dates';
 import type {
+  CuttingLocation,
   DailyWeather,
   FigArtType,
   GardenLocation,
@@ -39,6 +40,25 @@ const isOptStr = (v: unknown): boolean => v === undefined || typeof v === 'strin
 const isOptDate = (v: unknown): boolean => v === undefined || (typeof v === 'string' && isValidIsoDate(v));
 const isNumOrNull = (v: unknown): boolean => v === null || (typeof v === 'number' && Number.isFinite(v));
 
+export function isValidCuttingLocation(value: unknown): value is CuttingLocation {
+  if (!isObj(value)) return false;
+  return (
+    isStr(value.label) &&
+    value.label.trim().length > 0 &&
+    isOptStr(value.city) &&
+    isOptStr(value.state) &&
+    isOptStr(value.country) &&
+    typeof value.latitude === 'number' &&
+    Number.isFinite(value.latitude) &&
+    value.latitude >= -90 &&
+    value.latitude <= 90 &&
+    typeof value.longitude === 'number' &&
+    Number.isFinite(value.longitude) &&
+    value.longitude >= -180 &&
+    value.longitude <= 180
+  );
+}
+
 export function isValidTree(value: unknown): value is Tree {
   if (!isObj(value)) return false;
   return (
@@ -53,6 +73,7 @@ export function isValidTree(value: unknown): value is Tree {
     isOptDate(value.plantedDate) &&
     ORIGINS.has(value.origin as TreeOrigin) &&
     isOptStr(value.originSource) &&
+    (value.originLocation === undefined || isValidCuttingLocation(value.originLocation)) &&
     isOptStr(value.locationNote) &&
     typeof value.sortOrder === 'number' &&
     Number.isFinite(value.sortOrder) &&
@@ -94,6 +115,8 @@ export function isValidTreeEvent(value: unknown): value is TreeEvent {
     EVENT_TYPES.has(value.type as TreeEventType) &&
     (value.placementAfter === undefined || PLACEMENTS.has(value.placementAfter as Placement)) &&
     isOptStr(value.person) &&
+    (value.location === undefined || isValidCuttingLocation(value.location)) &&
+    (value.quantity === undefined || (typeof value.quantity === 'number' && Number.isInteger(value.quantity) && value.quantity > 0)) &&
     isOptStr(value.notes) &&
     isStr(value.createdAt)
   );

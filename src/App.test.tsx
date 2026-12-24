@@ -91,11 +91,12 @@ describe('Fig Tracker App workflows', () => {
     await user.click(screen.getByRole('button', { name: /Orchard/i }));
     expect(await screen.findByText('Patio Olympian')).toBeInTheDocument();
 
-    // Cuttings ledger
+    // Cuttings Map & Ledger screen
     await user.click(screen.getByRole('button', { name: 'Cuttings' }));
+    expect(await screen.findByRole('heading', { name: 'Cuttings Map' })).toBeInTheDocument();
     expect(await screen.findByText(/Received from Sam/i)).toBeInTheDocument();
     expect(screen.getByText(/Given to Taylor/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Done' }));
+    await user.click(screen.getByRole('button', { name: 'Back' }));
 
     // Open tree detail and log an event
     await user.click(screen.getByText('Patio Olympian'));

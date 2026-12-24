@@ -25,6 +25,17 @@ export type TreeEventType =
   | 'pest-issue'
   | 'note';
 
+export interface CuttingLocation {
+  /** Human-readable place label (e.g. "Austin, TX" or street address). */
+  label: string;
+  city?: string;
+  /** Normalized 2-letter US state code (e.g. "TX") or region name. */
+  state?: string;
+  country?: string;
+  latitude: number;
+  longitude: number;
+}
+
 export interface Tree {
   id: string;
   /** Display name (unique in practice, e.g. "Celeste (B)" or "Patio Olympian"). */
@@ -40,6 +51,8 @@ export interface Tree {
   origin: TreeOrigin;
   /** Person, nursery, or swap who provided the tree or cutting. */
   originSource?: string;
+  /** Geographic origin for a received cutting (optional). */
+  originLocation?: CuttingLocation;
   /** Yard spot or pot details (e.g. "South fence", "15-gal fabric pot"). */
   locationNote?: string;
   /** Custom Garden Walk display order (ascending). */
@@ -75,6 +88,10 @@ export interface TreeEvent {
   placementAfter?: Placement;
   /** Recipient (cutting-given) or giver (cutting-received). */
   person?: string;
+  /** Geographic location of a cutting exchange (optional). */
+  location?: CuttingLocation;
+  /** Number of cuttings/sticks exchanged (optional, defaults to 1 in stats). */
+  quantity?: number;
   notes?: string;
   createdAt: string;
 }
@@ -181,11 +198,15 @@ export interface Milestone {
 
 export interface CuttingRecord {
   id: string;
+  sourceKind: 'event' | 'tree-origin';
   direction: 'received' | 'given';
   treeId: string;
   treeName: string;
   variety: string;
   person: string;
   date?: string;
+  quantity: number;
+  location?: CuttingLocation;
+  distanceMiles?: number;
   notes?: string;
 }
