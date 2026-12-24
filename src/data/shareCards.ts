@@ -224,9 +224,9 @@ export async function renderShareCardPng(
 
     // Mini Monthly Bar Chart
     const chartX = 100;
-    const chartY = 758;
+    const chartY = 740;
     const chartW = W - 200;
-    const chartH = 264;
+    const chartH = 228;
     drawRoundedRect(ctx, chartX, chartY, chartW, chartH, 26);
     ctx.fillStyle = 'rgba(255, 253, 248, 0.88)';
     ctx.fill();
@@ -239,37 +239,59 @@ export async function renderShareCardPng(
     const barW = Math.min(54, step - 18);
     months.forEach((m, idx) => {
       const bx = chartX + 40 + idx * step + (step - barW) / 2;
-      const bh = (m.count / maxM) * 150;
-      const base = chartY + 210;
+      const bh = (m.count / maxM) * 124;
+      const base = chartY + 178;
       drawRoundedRect(ctx, bx, base - Math.max(6, bh), barW, Math.max(6, bh), 8);
       ctx.fillStyle = m.count > 0 ? '#5D703E' : '#E7DEC9';
       ctx.fill();
       if (m.count > 0) {
         ctx.textAlign = 'center';
         ctx.fillStyle = '#3F1F3A';
-        ctx.font = '700 22px -apple-system, sans-serif';
-        ctx.fillText(String(m.count), bx + barW / 2, base - bh - 10);
+        ctx.font = '700 21px -apple-system, sans-serif';
+        ctx.fillText(String(m.count), bx + barW / 2, base - bh - 9);
       }
       ctx.textAlign = 'center';
       ctx.fillStyle = '#6C5B4F';
-      ctx.font = '600 22px -apple-system, sans-serif';
-      ctx.fillText(MONTH_SHORT[m.month - 1]!, bx + barW / 2, chartY + 242);
+      ctx.font = '600 21px -apple-system, sans-serif';
+      ctx.fillText(MONTH_SHORT[m.month - 1]!, bx + barW / 2, chartY + 208);
     });
 
-    // Top 3 trees footer strip
-    const topLine = byTree
-      .slice(0, 3)
-      .map((t, i) => `#${i + 1} ${t.label} (${t.count})`)
-      .join('   ·   ');
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#3F1F3A';
-    ctx.font = '600 26px Georgia, serif';
-    ctx.fillText(topLine || 'Orchard Harvest', W / 2, 1106);
+    // Top 3 trees stacked vertically so long names always fit cleanly
+    const topTrees = byTree.slice(0, 3);
+    if (topTrees.length > 0) {
+      const topY = 992;
+      const topH = 54 + topTrees.length * 46;
+      drawRoundedRect(ctx, 100, topY, W - 200, topH, 24);
+      ctx.fillStyle = 'rgba(255, 253, 248, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(63, 31, 58, 0.14)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#9C5E31';
+      ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText('TOP PRODUCING TREES', 136, topY + 38);
+
+      topTrees.forEach((t, i) => {
+        const ry = topY + 82 + i * 44;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#3F1F3A';
+        ctx.font = '600 26px Georgia, serif';
+        ctx.fillText(`#${i + 1}  ${t.label.slice(0, 32)}`, 136, ry);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#B5443C';
+        ctx.font = '700 26px Georgia, serif';
+        ctx.fillText(`${t.count.toLocaleString()} figs`, W - 136, ry);
+      });
+    }
 
     if (caption?.trim()) {
+      ctx.textAlign = 'center';
       ctx.fillStyle = '#6C5B4F';
-      ctx.font = 'italic 26px Georgia, serif';
-      ctx.fillText(`“${caption.trim().slice(0, 64)}”`, W / 2, 1170);
+      ctx.font = 'italic 24px Georgia, serif';
+      ctx.fillText(`“${caption.trim().slice(0, 64)}”`, W / 2, 1222);
     }
     filename = `fig-season-${kind.year}.png`;
   } else {

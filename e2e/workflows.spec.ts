@@ -3,17 +3,25 @@ import { expect, test } from '@playwright/test';
 test('full orchard workflow: add trees, log figs, view stats, share card, and backup', async ({ page }) => {
   await page.goto('./');
 
-  // Add first tree from empty Garden Walk
+  // Add first tree from empty Garden Walk (verify Cancel + Add to Orchard, no Done button, no horizontal overflow)
   await page.getByRole('button', { name: '+ Add Your First Tree' }).click();
+  await expect(page.getByRole('button', { name: 'Done' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  const sheetFits = await page.evaluate(() => {
+    const body = document.querySelector('.sheet-body');
+    return !!body && body.scrollWidth <= body.clientWidth + 1;
+  });
+  expect(sheetFits).toBe(true);
   await page.getByLabel('Tree Name').fill('Celeste');
   await page.getByLabel('Variety').fill('Celeste');
   await page.getByRole('button', { name: 'Add to Orchard' }).click();
   await expect(page.getByRole('heading', { name: 'Celeste' })).toBeVisible();
 
-  // Log +5 figs and +1 fig on Garden Walk
+  // Log +5 figs and +1 fig on Garden Walk (verify single Undo button in basket only)
   await page.getByRole('button', { name: 'Add 5 figs to Celeste' }).click();
   await page.getByRole('button', { name: 'Add 1 fig to Celeste' }).click();
   await expect(page.getByLabel('Edit count for Celeste, currently 6')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Undo/ })).toHaveCount(1);
 
   // Open daily share card preview
   await page.getByRole('button', { name: 'Share Card' }).click();
@@ -27,9 +35,17 @@ test('full orchard workflow: add trees, log figs, view stats, share card, and ba
   await expect(page.getByText('Tree History & Care Log')).toBeVisible();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
 
-  // Check Stats charts and season notes
+  // Check Stats charts, Daily by Tree, full-screen chart lightbox, and Past Records page
   await page.getByRole('button', { name: /Stats/ }).click();
   await expect(page.getByRole('heading', { name: 'Harvest Analytics' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Daily by Tree' }).click();
+  await expect(page.getByRole('img', { name: 'Daily harvest stacked by tree' })).toBeVisible();
+  await page.getByRole('button', { name: 'Open Orchard Yield Timeline full screen' }).click();
+  await expect(page.getByRole('dialog', { name: 'Daily Harvest by Tree' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: /Past Records/ }).click();
+  await expect(page.getByRole('heading', { name: /Past Records & Milestones/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByText('Top Producers')).toBeVisible();
   await expect(page.getByText('Variety Ripening Windows')).toBeVisible();
 

@@ -1,7 +1,8 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { figArtMeta, figArtUrl } from '../art/figs';
 import { BETA } from '../beta';
 import type { FigArtType, Placement } from '../engine/types';
+import { containScroll, lockBodyScroll } from '../viewport';
 
 export type TabId = 'harvest' | 'orchard' | 'stats' | 'settings';
 
@@ -124,10 +125,20 @@ export function Segmented<T extends string | number>({
   );
 }
 
-export function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+export function Section({
+  title,
+  aside,
+  stackedHead = false,
+  children,
+}: {
+  title: string;
+  aside?: ReactNode;
+  stackedHead?: boolean;
+  children: ReactNode;
+}) {
   return (
     <section className="section">
-      <div className="section-head">
+      <div className={stackedHead ? 'section-head stacked' : 'section-head'}>
         <h2>{title}</h2>
         {aside}
       </div>
@@ -158,58 +169,51 @@ export function EmptyState({
 export function Sheet({
   title,
   onClose,
+  hideDone = false,
   children,
 }: {
   title: string;
   onClose: () => void;
+  /** Hide the top-right Done button for forms that have explicit Save + Cancel buttons at the bottom. */
+  hideDone?: boolean;
   children: ReactNode;
 }) {
+  const bodyRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
+    const unlock = lockBodyScroll();
+    const uncontain = bodyRef.current ? containScroll(bodyRef.current) : undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      unlock();
+      uncontain?.();
+      window.removeEventListener('keydown', onKey);
+    };
   }, [onClose]);
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
+    <div
+      className="sheet-backdrop"
+      onClick={onClose}
+      onTouchMove={(e) => {
+        if (e.target === e.currentTarget) e.preventDefault();
+      }}
+    >
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2>{title}</h2>
-          <button type="button" className="btn-ghost" onClick={onClose}>
-            Done
-          </button>
+          {!hideDone && (
+            <button type="button" className="btn-ghost" onClick={onClose}>
+              Done
+            </button>
+          )}
         </div>
-        <div className="sheet-body">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-export function Toast({
-  message,
-  actionLabel,
-  onAction,
-  onDismiss,
-}: {
-  message: string;
-  actionLabel?: string;
-  onAction?: () => void;
-  onDismiss: () => void;
-}) {
-  return (
-    <div className="toast" role="status" aria-live="polite">
-      <span>{message}</span>
-      <div className="toast-actions">
-        {actionLabel && onAction && (
-          <button type="button" className="toast-btn" onClick={onAction}>
-            {actionLabel}
-          </button>
-        )}
-        <button type="button" className="toast-close" aria-label="Dismiss" onClick={onDismiss}>
-          ×
-        </button>
+        <div ref={bodyRef} className="sheet-body">
+          {children}
+        </div>
       </div>
     </div>
   );

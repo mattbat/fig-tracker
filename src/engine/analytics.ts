@@ -136,6 +136,106 @@ export function dailyTotals(entries: readonly EnrichedHarvest[]): DailySeriesPoi
   return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
+export interface DailyByTreeDay {
+  date: string;
+  total: number;
+  segments: { treeId: string; treeName: string; count: number }[];
+}
+
+export interface DailyByTreeData {
+  trees: { treeId: string; treeName: string; variety: string; total: number }[];
+  days: DailyByTreeDay[];
+}
+
+/** Daily stacked bar breakdown by tree (only producing trees included, ordered by total desc). */
+export function dailyByTree(entries: readonly EnrichedHarvest[]): DailyByTreeData {
+  const treeTotals = new Map<string, { treeId: string; treeName: string; variety: string; total: number }>();
+  const dayMap = new Map<string, Map<string, number>>();
+
+  for (const e of entries) {
+    const existing = treeTotals.get(e.treeId);
+    if (existing) existing.total += e.count;
+    else treeTotals.set(e.treeId, { treeId: e.treeId, treeName: e.treeName, variety: e.variety, total: e.count });
+
+    let perTree = dayMap.get(e.date);
+    if (!perTree) {
+      perTree = new Map();
+      dayMap.set(e.date, perTree);
+    }
+    perTree.set(e.treeId, (perTree.get(e.treeId) ?? 0) + e.count);
+  }
+
+  const trees = [...treeTotals.values()].sort((a, b) => b.total - a.total || a.treeName.localeCompare(b.treeName));
+  const treeOrder = trees.map((t) => t.treeId);
+  const nameMap = new Map(trees.map((t) => [t.treeId, t.treeName]));
+
+  const days: DailyByTreeDay[] = [...dayMap.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, perTree]) => {
+      const segments: { treeId: string; treeName: string; count: number }[] = [];
+      let total = 0;
+      for (const treeId of treeOrder) {
+        const count = perTree.get(treeId) ?? 0;
+        if (count > 0) {
+          segments.push({ treeId, treeName: nameMap.get(treeId) ?? treeId, count });
+          total += count;
+        }
+      }
+      return { date, total, segments };
+    });
+
+  return { trees, days };
+}
+
+export interface DayRecordProgression {
+  date: string;
+  count: number;
+  previousBest: number;
+}
+
+export interface SeasonRecordSummary {
+  year: number;
+  total: number;
+  harvestDays: number;
+  bestDay: { date: string; count: number } | null;
+  topTree: { treeId: string; treeName: string; count: number } | null;
+}
+
+/** Builds chronological single-day record progression and season-by-season record log. */
+export function buildRecordHistory(
+  entries: readonly EnrichedHarvest[],
+  trees: readonly Tree[],
+): { dayRecords: DayRecordProgression[]; seasons: SeasonRecordSummary[] } {
+  const daily = dailyTotals(entries);
+  const dayRecords: DayRecordProgression[] = [];
+  let runningBest = 0;
+  for (const d of daily) {
+    if (d.count > runningBest) {
+      dayRecords.push({ date: d.date, count: d.count, previousBest: runningBest });
+      runningBest = d.count;
+    }
+  }
+  dayRecords.reverse();
+
+  const years = [...new Set(entries.map((e) => e.year))].sort((a, b) => b - a);
+  const seasons: SeasonRecordSummary[] = years.map((year) => {
+    const yearEntries = entries.filter((e) => e.year === year);
+    const yearDaily = dailyTotals(yearEntries);
+    const best = yearDaily.reduce((b, c) => (c.count > (b?.count ?? 0) ? c : b), yearDaily[0]);
+    const ranked = rankByTree(yearEntries, trees);
+    const top = ranked[0];
+    return {
+      year,
+      total: totalCount(yearEntries),
+      harvestDays: yearDaily.length,
+      bestDay: best ? { date: best.date, count: best.count } : null,
+      topTree: top ? { treeId: top.id, treeName: top.label, count: top.count } : null,
+    };
+  });
+
+  return { dayRecords, seasons };
+}
+
 export interface MonthlySeriesPoint {
   /** 1..12 */
   month: number;

@@ -28,7 +28,7 @@ export function EventSheet({ tree, onClose }: { tree: Tree; onClose: () => void 
   };
 
   return (
-    <Sheet title={`Log Event · ${tree.name}`} onClose={onClose}>
+    <Sheet title={`Log Event · ${tree.name}`} onClose={onClose} hideDone>
       <form className="stack" onSubmit={(e) => void handleSave(e)}>
         <div className="field-grid">
           <div className="field">
@@ -85,9 +85,14 @@ export function EventSheet({ tree, onClose }: { tree: Tree; onClose: () => void 
           />
         </div>
 
-        <button type="submit" className="btn btn-wide">
-          Save Event
-        </button>
+        <div className="form-actions">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn">
+            Save Event
+          </button>
+        </div>
       </form>
     </Sheet>
   );

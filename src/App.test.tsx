@@ -39,8 +39,10 @@ describe('Fig Tracker App workflows', () => {
       expect(screen.getByLabelText(/Edit count for Celeste, currently 5/i)).toBeInTheDocument();
     });
 
-    // Undo restores 0
-    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    // Undo inside Today's Basket restores 0 (and there is no bottom toast duplicate)
+    const undoButtons = screen.getAllByRole('button', { name: /Undo/i });
+    expect(undoButtons).toHaveLength(1);
+    await user.click(undoButtons[0]!);
     await waitFor(() => {
       expect(screen.getByLabelText(/Edit count for Celeste, currently 0/i)).toBeInTheDocument();
     });
@@ -51,10 +53,14 @@ describe('Fig Tracker App workflows', () => {
       expect(screen.getByLabelText(/Edit count for Celeste, currently 1/i)).toBeInTheDocument();
     });
 
-    // Visit Stats tab
+    // Visit Stats tab and open Past Records page
     await user.click(screen.getByRole('button', { name: /Stats/i }));
     expect(await screen.findByRole('heading', { name: 'Harvest Analytics' })).toBeInTheDocument();
     expect(screen.getByText('Top Producers')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Past Records/i }));
+    expect(await screen.findByRole('heading', { name: /Past Records & Milestones/i })).toBeInTheDocument();
+    expect(screen.getByText('Single-Day Record Progression')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
 
     // Visit Settings tab
     await user.click(screen.getByRole('button', { name: /Settings/i }));

@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
+import { ChartLightbox, type ChartFitMode } from '../components/ChartLightbox';
 import {
   CumulativeYoYChart,
+  DailyStackedByTreeChart,
   DailyTimelineChart,
   MonthlyStackedChart,
   RipeningWindowChart,
@@ -14,6 +16,7 @@ import {
   buildYearOverYearCumulative,
   computePersonalRecordsAndMilestones,
   computeRipeningWindows,
+  dailyByTree,
   dailyTotals,
   filterHarvests,
   findFreezeDates,
@@ -26,14 +29,18 @@ import {
 import type { AnalyticsFilter, Placement } from '../engine/types';
 import type { OrchardData } from '../hooks/useOrchardData';
 
+type FullScreenChartId = 'timeline' | 'heatmap' | 'yoy' | 'ripening';
+
 export function StatsScreen({
   data,
   onOpenTree,
   onShareSeason,
+  onOpenRecords,
 }: {
   data: OrchardData;
   onOpenTree: (treeId: string) => void;
   onShareSeason: (year: number | 'all') => void;
+  onOpenRecords: () => void;
 }) {
   const currentYear = new Date().getFullYear();
   const years = useMemo(() => availableYears(data.enriched, currentYear), [data.enriched, currentYear]);
@@ -47,11 +54,13 @@ export function StatsScreen({
   const [placement, setPlacement] = useState<'all' | Placement>('all');
   const [variety, setVariety] = useState<string>('all');
   const [treeId, setTreeId] = useState<string>('all');
-  const [timelineMode, setTimelineMode] = useState<'monthly' | 'daily'>('monthly');
+  const [timelineMode, setTimelineMode] = useState<'monthly' | 'daily' | 'by-tree'>('monthly');
   const [showWeather, setShowWeather] = useState(true);
   const [rankMode, setRankMode] = useState<'tree' | 'variety'>('tree');
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const [noteSaved, setNoteSaved] = useState(false);
+  const [fullScreenChart, setFullScreenChart] = useState<FullScreenChartId | null>(null);
+  const [fitMode, setFitMode] = useState<ChartFitMode>('wide');
 
   const varieties = useMemo(() => [...new Set(data.trees.map((t) => t.variety))].sort(), [data.trees]);
 
@@ -69,6 +78,7 @@ export function StatsScreen({
   const total = useMemo(() => totalCount(filtered), [filtered]);
   const split = useMemo(() => placementSplit(filtered), [filtered]);
   const daily = useMemo(() => dailyTotals(filtered), [filtered]);
+  const byTreeDaily = useMemo(() => dailyByTree(filtered), [filtered]);
   const monthly = useMemo(() => monthlyTotals(filtered), [filtered]);
   const byTree = useMemo(() => rankByTree(filtered, data.trees), [filtered, data.trees]);
   const byVariety = useMemo(() => rankByVariety(filtered), [filtered]);
@@ -82,6 +92,12 @@ export function StatsScreen({
     [filtered, data.trees],
   );
 
+  const latestMilestone = useMemo(() => {
+    const reached = milestones.filter((m) => m.reached);
+    return reached[reached.length - 1] ?? null;
+  }, [milestones]);
+  const nextMilestone = useMemo(() => milestones.find((m) => !m.reached) ?? null, [milestones]);
+
   const currentSeasonNote = useMemo(
     () => data.seasonNotes.find((n) => n.year === heatmapYear)?.notes ?? '',
     [data.seasonNotes, heatmapYear],
@@ -92,6 +108,11 @@ export function StatsScreen({
   const maxRanked = Math.max(1, rankedList[0]?.count ?? 1);
   const groundPct = split.total > 0 ? Math.round((split.inGround / split.total) * 100) : 0;
   const containerPct = split.total > 0 ? 100 - groundPct : 0;
+
+  const openChartFullScreen = (id: FullScreenChartId) => {
+    setFitMode(id === 'timeline' && timelineMode !== 'monthly' ? 'wide' : 'fit');
+    setFullScreenChart(id);
+  };
 
   return (
     <div>
@@ -232,6 +253,7 @@ export function StatsScreen({
           {/* Main Orchard Timeline Chart */}
           <Section
             title="Orchard Yield Timeline"
+            stackedHead
             aside={
               <Segmented
                 label="Timeline granularity"
@@ -240,13 +262,34 @@ export function StatsScreen({
                 options={[
                   { value: 'monthly', label: 'Monthly' },
                   { value: 'daily', label: 'Daily' },
+                  { value: 'by-tree', label: 'Daily by Tree' },
                 ]}
               />
             }
           >
-            <div className="card">
+            <div
+              className="card chart-card-clickable"
+              onClick={() => openChartFullScreen('timeline')}
+              role="button"
+              tabIndex={0}
+              aria-label="Open Orchard Yield Timeline full screen"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  openChartFullScreen('timeline');
+                }
+              }}
+            >
+              <div className="chart-tap-hint">
+                <span>Tap chart for full screen &amp; daily bar details</span>
+                <span className="chart-expand-pill">⤢ Full Screen</span>
+              </div>
               {timelineMode === 'daily' && data.weather.length > 0 && (
-                <div className="row-between" style={{ marginBottom: 8 }}>
+                <div
+                  className="row-between"
+                  style={{ marginBottom: 8 }}
+                  onClick={(e) => e.stopPropagation()}
+                >
                   <span className="muted">Overlay daily high temp &amp; rain</span>
                   <button
                     type="button"
@@ -260,8 +303,10 @@ export function StatsScreen({
               )}
               {timelineMode === 'monthly' ? (
                 <MonthlyStackedChart data={monthly} />
-              ) : (
+              ) : timelineMode === 'daily' ? (
                 <DailyTimelineChart data={daily} weatherByDate={data.weatherByDate} showWeather={showWeather} />
+              ) : (
+                <DailyStackedByTreeChart data={byTreeDaily} weatherByDate={data.weatherByDate} />
               )}
             </div>
           </Section>
@@ -319,27 +364,82 @@ export function StatsScreen({
 
           {/* Season Harvest Heatmap */}
           <Section title={`Harvest Heatmap · ${heatmapYear}`}>
-            <div className="card">
+            <div
+              className="card chart-card-clickable"
+              onClick={() => openChartFullScreen('heatmap')}
+              role="button"
+              tabIndex={0}
+              aria-label="Open Harvest Heatmap full screen"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  openChartFullScreen('heatmap');
+                }
+              }}
+            >
+              <div className="chart-tap-hint">
+                <span>Tap heatmap to inspect individual days</span>
+                <span className="chart-expand-pill">⤢ Full Screen</span>
+              </div>
               <SeasonHeatmap cells={heatmap} />
             </div>
           </Section>
 
           {/* Cumulative & Year-over-Year Overlay */}
           <Section title="Cumulative Yield &amp; Year-over-Year">
-            <div className="card">
+            <div
+              className="card chart-card-clickable"
+              onClick={() => openChartFullScreen('yoy')}
+              role="button"
+              tabIndex={0}
+              aria-label="Open Cumulative Yield chart full screen"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  openChartFullScreen('yoy');
+                }
+              }}
+            >
+              <div className="chart-tap-hint">
+                <span>Tap chart for full screen</span>
+                <span className="chart-expand-pill">⤢ Full Screen</span>
+              </div>
               <CumulativeYoYChart series={yoy} />
             </div>
           </Section>
 
           {/* Ripening Window Calendar */}
           <Section title="Variety Ripening Windows">
-            <div className="card">
+            <div
+              className="card chart-card-clickable"
+              onClick={() => openChartFullScreen('ripening')}
+              role="button"
+              tabIndex={0}
+              aria-label="Open Variety Ripening Windows full screen"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  openChartFullScreen('ripening');
+                }
+              }}
+            >
+              <div className="chart-tap-hint">
+                <span>Tap chart to inspect exact variety dates</span>
+                <span className="chart-expand-pill">⤢ Full Screen</span>
+              </div>
               <RipeningWindowChart windows={ripening} freezeDates={freezeDates} />
             </div>
           </Section>
 
-          {/* Personal Records & Milestones */}
-          <Section title="Personal Records &amp; Milestones">
+          {/* Compact Personal Records + Link to Past Records Page */}
+          <Section
+            title="Personal Records"
+            aside={
+              <button type="button" className="btn btn-sm btn-secondary" onClick={onOpenRecords}>
+                Past Records ›
+              </button>
+            }
+          >
             <div className="card stack">
               <div className="kpi-grid" style={{ marginBottom: 0 }}>
                 {records.map((r) => (
@@ -352,14 +452,17 @@ export function StatsScreen({
                   </div>
                 ))}
               </div>
-              <div className="milestone-grid">
-                {milestones.map((m) => (
-                  <span key={m.id} className={m.reached ? 'milestone reached' : 'milestone'}>
-                    {m.reached ? '★ ' : '○ '}
-                    {m.label}
-                    {m.reachedDate ? ` · ${m.reachedDate}` : ''}
-                  </span>
-                ))}
+              <div className="row-between" style={{ paddingTop: 6, borderTop: '1px solid var(--border)' }}>
+                <span className="muted">
+                  {latestMilestone
+                    ? `★ Latest milestone: ${latestMilestone.label}${nextMilestone ? ` · Next: ${nextMilestone.label}` : ''}`
+                    : nextMilestone
+                      ? `Next milestone: ${nextMilestone.label}`
+                      : 'All milestones reached!'}
+                </span>
+                <button type="button" className="btn-ghost" style={{ padding: '4px 6px', fontSize: '0.82rem' }} onClick={onOpenRecords}>
+                  View History ›
+                </button>
               </div>
             </div>
           </Section>
@@ -394,6 +497,67 @@ export function StatsScreen({
             </div>
           </Section>
         </>
+      )}
+
+      {/* Full-Screen Chart Viewer */}
+      {fullScreenChart && (
+        <ChartLightbox
+          title={
+            fullScreenChart === 'timeline'
+              ? timelineMode === 'monthly'
+                ? 'Monthly Orchard Yield'
+                : timelineMode === 'daily'
+                  ? 'Daily Orchard Harvest'
+                  : 'Daily Harvest by Tree'
+              : fullScreenChart === 'heatmap'
+                ? `Harvest Heatmap · ${heatmapYear}`
+                : fullScreenChart === 'yoy'
+                  ? 'Cumulative Yield & Year-over-Year'
+                  : 'Variety Ripening Windows'
+          }
+          subtitle={year === 'all' ? 'All Time · Rotate phone for landscape' : `${year} Season · Rotate phone for landscape`}
+          fitMode={fitMode}
+          onFitModeChange={setFitMode}
+          showFitToggle={fullScreenChart === 'timeline' || fullScreenChart === 'yoy'}
+          onClose={() => setFullScreenChart(null)}
+        >
+          {fullScreenChart === 'timeline' && (
+            <>
+              <div className="row-between" style={{ flexWrap: 'wrap' }}>
+                <Segmented
+                  label="Full screen timeline mode"
+                  value={timelineMode}
+                  onChange={setTimelineMode}
+                  options={[
+                    { value: 'monthly', label: 'Monthly' },
+                    { value: 'daily', label: 'Daily' },
+                    { value: 'by-tree', label: 'Daily by Tree' },
+                  ]}
+                />
+                {timelineMode === 'daily' && data.weather.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    aria-pressed={showWeather}
+                    onClick={() => setShowWeather((v) => !v)}
+                  >
+                    {showWeather ? 'Weather: On' : 'Weather: Off'}
+                  </button>
+                )}
+              </div>
+              {timelineMode === 'monthly' ? (
+                <MonthlyStackedChart data={monthly} fitMode={fitMode} interactive />
+              ) : timelineMode === 'daily' ? (
+                <DailyTimelineChart data={daily} weatherByDate={data.weatherByDate} showWeather={showWeather} fitMode={fitMode} interactive />
+              ) : (
+                <DailyStackedByTreeChart data={byTreeDaily} weatherByDate={data.weatherByDate} fitMode={fitMode} interactive />
+              )}
+            </>
+          )}
+          {fullScreenChart === 'heatmap' && <SeasonHeatmap cells={heatmap} interactive />}
+          {fullScreenChart === 'yoy' && <CumulativeYoYChart series={yoy} fitMode={fitMode} />}
+          {fullScreenChart === 'ripening' && <RipeningWindowChart windows={ripening} freezeDates={freezeDates} interactive />}
+        </ChartLightbox>
       )}
     </div>
   );

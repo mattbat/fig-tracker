@@ -81,7 +81,7 @@ export function TreeFormSheet({
   };
 
   return (
-    <Sheet title={tree ? `Edit ${tree.name}` : 'Add Fig Tree'} onClose={onClose}>
+    <Sheet title={tree ? `Edit ${tree.name}` : 'Add Fig Tree'} onClose={onClose} hideDone>
       <form className="stack" onSubmit={(e) => void handleSubmit(e)}>
         {error && <p className="error-text">{error}</p>}
 
@@ -219,9 +219,14 @@ export function TreeFormSheet({
           />
         </div>
 
-        <button type="submit" className="btn btn-wide">
-          {tree ? 'Save Changes' : 'Add to Orchard'}
-        </button>
+        <div className="form-actions">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn">
+            {tree ? 'Save Changes' : 'Add to Orchard'}
+          </button>
+        </div>
       </form>
     </Sheet>
   );

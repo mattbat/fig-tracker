@@ -23,7 +23,7 @@ function HarvestHarness({ date = '2025-07-15' }: { date?: string }) {
 
 function StatsHarness() {
   const data = useOrchardData();
-  return <StatsScreen data={data} onOpenTree={vi.fn()} onShareSeason={vi.fn()} />;
+  return <StatsScreen data={data} onOpenTree={vi.fn()} onShareSeason={vi.fn()} onOpenRecords={vi.fn()} />;
 }
 
 describe('HarvestScreen and StatsScreen interactive flows', () => {
@@ -81,9 +81,18 @@ describe('HarvestScreen and StatsScreen interactive flows', () => {
     expect(await screen.findByRole('option', { name: '2025' })).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Filter by season'), '2025');
 
-    // Switch to Daily timeline & toggle By Variety
+    // Switch to Daily timeline, Daily by Tree stacked chart, and full-screen lightbox
     await user.click(screen.getByRole('radio', { name: 'Daily' }));
     expect(await screen.findByRole('img', { name: 'Daily harvest timeline' })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Daily by Tree' }));
+    expect(await screen.findByRole('img', { name: 'Daily harvest stacked by tree' })).toBeInTheDocument();
+
+    // Open full-screen chart modal and toggle Fit / Wide
+    await user.click(screen.getByRole('button', { name: 'Open Orchard Yield Timeline full screen' }));
+    expect(await screen.findByRole('dialog', { name: 'Daily Harvest by Tree' })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Fit' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+
     await user.click(screen.getByRole('radio', { name: 'By Variety' }));
 
     // Save season note

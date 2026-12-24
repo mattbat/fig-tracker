@@ -39,6 +39,8 @@ body {
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  touch-action: manipulation;
+  overscroll-behavior-y: none;
 }
 
 body {
@@ -234,9 +236,16 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 8px;
   padding: 0 2px;
+}
+
+.section-head.stacked {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 }
 
 .section-head h2 {
@@ -414,6 +423,8 @@ button {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .field-label {
@@ -427,12 +438,21 @@ button {
 .select,
 .textarea {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   padding: 10px 12px;
   border-radius: 11px;
   border: 1px solid var(--border-strong);
   background: #fffdf8;
   color: var(--ink);
-  font-size: 0.95rem;
+  font-size: 16px;
+}
+
+input[type='date'].input {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-height: 44px;
 }
 
 .textarea {
@@ -444,18 +464,26 @@ button {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+  min-width: 0;
 }
 
-@media (max-width: 440px) {
+@media (max-width: 480px) {
   .field-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 .art-picker {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
+}
+
+@media (max-width: 380px) {
+  .art-picker {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .art-choice {
@@ -463,14 +491,15 @@ button {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 6px 4px;
+  padding: 6px 3px;
   border-radius: 12px;
   border: 2px solid transparent;
   background: var(--card-warm);
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 600;
   color: var(--muted);
   text-align: center;
+  min-width: 0;
 }
 
 .art-choice.selected {
@@ -480,10 +509,19 @@ button {
 }
 
 .art-choice img {
-  width: 46px;
-  height: 46px;
-  border-radius: 10px;
+  width: 100%;
+  max-width: 44px;
+  aspect-ratio: 1 / 1;
+  height: auto;
+  border-radius: 9px;
   object-fit: cover;
+}
+
+.form-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 10px;
+  padding-top: 6px;
 }
 
 /* Garden Walk (Harvest Screen) */
@@ -1013,9 +1051,127 @@ button {
 .sheet-body {
   padding: 16px;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* Interactive & Full-Screen Chart Viewer */
+.chart-card-clickable {
+  cursor: pointer;
+  position: relative;
+}
+
+.chart-tap-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.chart-expand-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--card-warm);
+  color: var(--plum);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.chart-readout {
+  background: var(--card-warm);
+  border: 1px solid rgba(184, 112, 57, 0.35);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  font-size: 0.84rem;
+}
+
+.chart-readout-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 700;
+  color: var(--plum);
+}
+
+.chart-readout-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.fullscreen-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+}
+
+.fullscreen-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+
+.fullscreen-head h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.05rem;
+  color: var(--plum);
+}
+
+.fullscreen-body {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 14px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chart-wrap {
+  width: 100%;
+  overflow-x: auto;
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+.chart-wrap.wide-mode .chart-svg {
+  width: auto;
+  min-width: 100%;
+}
+
+.chart-wrap.fit-mode {
+  overflow-x: hidden;
+}
+
+.chart-wrap.fit-mode .chart-svg {
+  width: 100%;
+  height: auto;
 }
 
 /* Banners & Toast */

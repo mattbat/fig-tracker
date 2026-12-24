@@ -12,22 +12,31 @@ import { todayIso } from './engine/dates';
 import { useOrchardData } from './hooks/useOrchardData';
 import { HarvestScreen } from './screens/HarvestScreen';
 import { OrchardScreen } from './screens/OrchardScreen';
+import { RecordsScreen } from './screens/RecordsScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { StatsScreen } from './screens/StatsScreen';
 import { TreeDetailScreen } from './screens/TreeDetailScreen';
-import { trackAppHeight } from './viewport';
+import { blockZoom, trackAppHeight } from './viewport';
 
 export function App() {
   const data = useOrchardData();
   const [tab, setTab] = useState<TabId>('harvest');
   const [selectedDate, setSelectedDate] = useState<string>(() => todayIso());
   const [openTreeId, setOpenTreeId] = useState<string | null>(null);
+  const [showRecords, setShowRecords] = useState(false);
   const [addingTree, setAddingTree] = useState(false);
   const [shareCard, setShareCard] = useState<ShareCardKind | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
   const [whatsNewDismissed, setWhatsNewDismissed] = useState(false);
 
-  useEffect(() => trackAppHeight(), []);
+  useEffect(() => {
+    const stopHeight = trackAppHeight();
+    const stopZoom = blockZoom();
+    return () => {
+      stopHeight();
+      stopZoom();
+    };
+  }, []);
 
   const whatsNew = !whatsNewDismissed && data.loaded ? releaseToShow(data.trees.length > 0) : null;
 
@@ -79,6 +88,15 @@ export function App() {
             onBack={() => setOpenTreeId(null)}
             onShareTreeCard={(treeId, creditPerson) => setShareCard({ type: 'tree', treeId, creditPerson })}
           />
+        ) : showRecords ? (
+          <RecordsScreen
+            data={data}
+            onBack={() => setShowRecords(false)}
+            onOpenTree={(id) => {
+              setShowRecords(false);
+              setOpenTreeId(id);
+            }}
+          />
         ) : tab === 'harvest' ? (
           <HarvestScreen
             data={data}
@@ -100,6 +118,7 @@ export function App() {
             data={data}
             onOpenTree={(id) => setOpenTreeId(id)}
             onShareSeason={(year) => setShareCard({ type: 'season', year })}
+            onOpenRecords={() => setShowRecords(true)}
           />
         ) : (
           <SettingsScreen data={data} />
@@ -110,6 +129,7 @@ export function App() {
         active={tab}
         onChange={(next) => {
           setOpenTreeId(null);
+          setShowRecords(false);
           setTab(next);
         }}
       />

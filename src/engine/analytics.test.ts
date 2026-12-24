@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   availableYears,
   buildCuttingsLedger,
+  buildRecordHistory,
   buildSeasonHeatmap,
   buildYearOverYearCumulative,
   computePersonalRecordsAndMilestones,
   computeRipeningWindows,
   computeTreeLifetimeStats,
+  dailyByTree,
   dailyTotals,
   enrichHarvests,
   filterHarvests,
@@ -218,5 +220,37 @@ describe('analytics aggregations, heatmaps, ripening windows, and records', () =
     expect(ledger).toHaveLength(2);
     expect(ledger.find((c) => c.direction === 'given')?.person).toBe('Jordan');
     expect(ledger.find((c) => c.direction === 'received')?.person).toBe('Sam');
+  });
+
+  it('computes daily stacked by-tree series and chronological record history', () => {
+    const only2025 = filterHarvests(enriched, { year: 2025, placement: 'all', variety: 'all', treeId: 'all' });
+    const stacked = dailyByTree(only2025);
+    expect(stacked.trees.map((t) => [t.treeName, t.total])).toEqual([
+      ['Olympian (C)', 40],
+      ['Celeste', 35],
+      ['Celeste (B)', 5],
+    ]);
+    expect(stacked.days).toEqual([
+      { date: '2025-07-04', total: 10, segments: [{ treeId: 't1', treeName: 'Celeste', count: 10 }] },
+      {
+        date: '2025-07-05',
+        total: 30,
+        segments: [
+          { treeId: 't1', treeName: 'Celeste', count: 25 },
+          { treeId: 't2', treeName: 'Celeste (B)', count: 5 },
+        ],
+      },
+      { date: '2025-10-10', total: 40, segments: [{ treeId: 't3', treeName: 'Olympian (C)', count: 40 }] },
+    ]);
+
+    const history = buildRecordHistory(enriched, trees);
+    expect(history.dayRecords.map((r) => [r.date, r.count, r.previousBest])).toEqual([
+      ['2025-10-10', 40, 30],
+      ['2024-09-15', 30, 0],
+    ]);
+    expect(history.seasons.map((s) => [s.year, s.total])).toEqual([
+      [2025, 80],
+      [2024, 30],
+    ]);
   });
 });

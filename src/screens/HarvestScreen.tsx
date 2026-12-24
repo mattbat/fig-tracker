@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { EmptyState, FigPortrait, PlacementBadge, Segmented, Sheet, Toast, TopBar } from '../components/ui';
+import { EmptyState, FigPortrait, PlacementBadge, Segmented, Sheet, TopBar } from '../components/ui';
 import {
   adjustDailyHarvest,
   reorderTrees,
@@ -397,7 +397,11 @@ export function HarvestScreen({
       )}
 
       {editingTree && (
-        <Sheet title={`${editingTree.name} · ${formatDisplayDate(selectedDate, false)}`} onClose={() => setEditingTree(null)}>
+        <Sheet
+          title={`${editingTree.name} · ${formatDisplayDate(selectedDate, false)}`}
+          onClose={() => setEditingTree(null)}
+          hideDone
+        >
           <div className="field">
             <label className="field-label" htmlFor="custom-count-input">
               Total Figs Harvested
@@ -424,10 +428,15 @@ export function HarvestScreen({
               onChange={(e) => setCustomNotes(e.target.value)}
             />
           </div>
-          <div className="row-wrap">
-            <button type="button" className="btn btn-wide" onClick={() => void saveCustomEdit()}>
-              Save Harvest
-            </button>
+          <div className="stack">
+            <div className="form-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => setEditingTree(null)}>
+                Cancel
+              </button>
+              <button type="button" className="btn" onClick={() => void saveCustomEdit()}>
+                Save Harvest
+              </button>
+            </div>
             {dayHarvestMap.has(editingTree.id) && (
               <button
                 type="button"
@@ -445,15 +454,6 @@ export function HarvestScreen({
             )}
           </div>
         </Sheet>
-      )}
-
-      {undo && (
-        <Toast
-          message={undo.summary}
-          actionLabel="Undo"
-          onAction={() => void handleUndo()}
-          onDismiss={() => setUndo(null)}
-        />
       )}
     </div>
   );

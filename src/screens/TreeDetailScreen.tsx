@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react';
+import { ChartLightbox, type ChartFitMode } from '../components/ChartLightbox';
+import { TreeProductionChart, type SimpleBarPoint } from '../components/Charts';
 import { EventSheet } from '../components/EventSheet';
-import { EVENT_META } from '../engine/eventMeta';
 import { TreeFormSheet } from '../components/TreeFormSheet';
 import { FigPortrait, PlacementBadge, Section, Segmented, Sheet, TopBar } from '../components/ui';
 import { archiveTree, deleteTree, deleteTreeEvent, restoreTree } from '../data/repo';
+import { describeWeatherCode } from '../data/weather';
 import { computeTreeLifetimeStats, dailyTotals, monthlyTotals } from '../engine/analytics';
 import { formatDisplayDate, MONTH_SHORT, todayIso } from '../engine/dates';
+import { EVENT_META } from '../engine/eventMeta';
 import type { Tree } from '../engine/types';
 import type { OrchardData } from '../hooks/useOrchardData';
 
@@ -30,6 +33,8 @@ export function TreeDetailScreen({
   const [archiving, setArchiving] = useState(false);
   const [archiveReason, setArchiveReason] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [chartFullScreen, setChartFullScreen] = useState(false);
+  const [fitMode, setFitMode] = useState<ChartFitMode>('wide');
 
   const treeHarvests = useMemo(
     () => data.enriched.filter((e) => e.treeId === tree.id),
@@ -49,19 +54,57 @@ export function TreeDetailScreen({
     [treeHarvests, selectedYear],
   );
 
-  const chartBars = useMemo(() => {
+  const harvestNoteByDate = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const h of filteredForChart) {
+      if (h.notes) map.set(h.date, h.notes);
+    }
+    return map;
+  }, [filteredForChart]);
+
+  const chartBars: SimpleBarPoint[] = useMemo(() => {
     if (chartMode === 'yearly') {
-      return stats.byYear.map((y) => ({ label: String(y.year), value: y.count }));
+      return stats.byYear.map((y) => ({
+        key: String(y.year),
+        label: String(y.year),
+        fullLabel: `${y.year} Season`,
+        value: y.count,
+      }));
     }
     if (chartMode === 'daily') {
-      return dailyTotals(filteredForChart).map((d) => ({ label: formatDisplayDate(d.date, false), value: d.count }));
+      return dailyTotals(filteredForChart).map((d) => {
+        const wx = data.weatherByDate.get(d.date);
+        const note = harvestNoteByDate.get(d.date);
+        const parts: string[] = [];
+        if (wx?.tempHighF != null) {
+          const desc = describeWeatherCode(wx.weatherCode);
+          parts.push(`${desc.icon} ${Math.round(wx.tempHighF)}°${wx.tempLowF != null ? `/${Math.round(wx.tempLowF)}°F` : 'F'}`);
+        }
+        if (wx?.precipIn) parts.push(`${wx.precipIn}" rain`);
+        if (note) parts.push(`Note: ${note}`);
+        return {
+          key: d.date,
+          label: formatDisplayDate(d.date, false),
+          fullLabel: formatDisplayDate(d.date),
+          value: d.count,
+          detail: parts.join(' · ') || undefined,
+        };
+      });
     }
     const months = monthlyTotals(filteredForChart);
     const activeMonths = months.filter((m) => m.count > 0 || (m.month >= 6 && m.month <= 11));
-    return activeMonths.map((m) => ({ label: MONTH_SHORT[m.month - 1]!, value: m.count }));
-  }, [chartMode, filteredForChart, stats.byYear]);
+    return activeMonths.map((m) => ({
+      key: `m-${m.month}`,
+      label: MONTH_SHORT[m.month - 1]!,
+      fullLabel: `${MONTH_SHORT[m.month - 1]} ${selectedYear === 'all' ? '(All Years)' : selectedYear}`,
+      value: m.count,
+    }));
+  }, [chartMode, filteredForChart, stats.byYear, data.weatherByDate, harvestNoteByDate, selectedYear]);
 
-  const maxBar = Math.max(1, ...chartBars.map((b) => b.value));
+  const openFullScreen = () => {
+    setFitMode(chartMode === 'daily' ? 'wide' : 'fit');
+    setChartFullScreen(true);
+  };
 
   return (
     <div>
@@ -134,9 +177,10 @@ export function TreeDetailScreen({
         </div>
       </div>
 
-      {/* Production Over Time Chart */}
+      {/* Production Over Time Chart (stacked header so Monthly/Daily/Yearly fits cleanly without horizontal scroll) */}
       <Section
         title="Production Over Time"
+        stackedHead
         aside={
           <Segmented
             label="Chart granularity"
@@ -150,9 +194,32 @@ export function TreeDetailScreen({
           />
         }
       >
-        <div className="card">
+        <div
+          className={stats.totalFigs > 0 ? 'card chart-card-clickable' : 'card'}
+          onClick={stats.totalFigs > 0 ? openFullScreen : undefined}
+          role={stats.totalFigs > 0 ? 'button' : undefined}
+          tabIndex={stats.totalFigs > 0 ? 0 : undefined}
+          aria-label={stats.totalFigs > 0 ? `Open ${tree.name} production chart full screen` : undefined}
+          onKeyDown={
+            stats.totalFigs > 0
+              ? (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openFullScreen();
+                  }
+                }
+              : undefined
+          }
+        >
+          {stats.totalFigs > 0 && (
+            <div className="chart-tap-hint">
+              <span>Tap chart for full screen &amp; bar details</span>
+              <span className="chart-expand-pill">⤢ Full Screen</span>
+            </div>
+          )}
+
           {chartMode !== 'yearly' && stats.activeYears.length > 1 && (
-            <div style={{ marginBottom: 10 }}>
+            <div style={{ marginBottom: 10 }} onClick={(e) => e.stopPropagation()}>
               <select
                 className="select"
                 style={{ maxWidth: 160, padding: '6px 10px' }}
@@ -170,55 +237,19 @@ export function TreeDetailScreen({
             </div>
           )}
 
-          {chartBars.length === 0 || stats.totalFigs === 0 ? (
+          {stats.totalFigs === 0 ? (
             <p className="muted" style={{ margin: 0 }}>
               No harvests logged for {tree.name} yet.
             </p>
           ) : (
-            <div className="chart-wrap">
-              <svg
-                className="chart-svg"
-                viewBox={`0 0 ${Math.max(340, chartBars.length * 36 + 32)} 190`}
-                role="img"
-                aria-label={`${tree.name} production chart`}
-              >
-                {chartBars.map((bar, idx) => {
-                  const width = Math.max(340, chartBars.length * 36 + 32);
-                  const step = (width - 28) / chartBars.length;
-                  const barW = Math.min(28, Math.max(8, step - 6));
-                  const h = Math.round((bar.value / maxBar) * 124);
-                  const x = 14 + idx * step + (step - barW) / 2;
-                  const y = 152 - h;
-                  const showLabel = chartBars.length <= 14 || idx % Math.ceil(chartBars.length / 10) === 0;
-                  return (
-                    <g key={`${bar.label}-${idx}`}>
-                      <title>
-                        {bar.label}: {bar.value} figs
-                      </title>
-                      <rect x={x} y={y} width={barW} height={Math.max(2, h)} rx={4} fill={bar.value > 0 ? '#6B7D47' : '#E7DEC9'} />
-                      {bar.value > 0 && chartBars.length <= 14 && (
-                        <text x={x + barW / 2} y={y - 5} textAnchor="middle" fontSize="10" fontWeight="700" fill="#3F1F3A">
-                          {bar.value}
-                        </text>
-                      )}
-                      {showLabel && (
-                        <text x={x + barW / 2} y={172} textAnchor="middle" fontSize="10" fill="#6C5B4F">
-                          {bar.label}
-                        </text>
-                      )}
-                    </g>
-                  );
-                })}
-                <line x1="12" y1="152" x2={Math.max(328, chartBars.length * 36 + 20)} y2="152" stroke="rgba(63,31,58,0.2)" />
-              </svg>
-            </div>
+            <TreeProductionChart bars={chartBars} treeName={tree.name} />
           )}
         </div>
       </Section>
 
       {/* Complete Tree History Timeline */}
       <Section
-        title="Tree History & Care Log"
+        title="Tree History &amp; Care Log"
         aside={
           <button type="button" className="btn btn-sm btn-olive" onClick={() => setAddingEvent(true)}>
             + Log Event
@@ -279,11 +310,33 @@ export function TreeDetailScreen({
         </div>
       </Section>
 
+      {chartFullScreen && (
+        <ChartLightbox
+          title={`${tree.name} — Production`}
+          subtitle="Tap any bar for details · Rotate phone for landscape"
+          fitMode={fitMode}
+          onFitModeChange={setFitMode}
+          onClose={() => setChartFullScreen(false)}
+        >
+          <Segmented
+            label="Full screen chart granularity"
+            value={chartMode}
+            onChange={setChartMode}
+            options={[
+              { value: 'monthly', label: 'Monthly' },
+              { value: 'daily', label: 'Daily' },
+              { value: 'yearly', label: 'Yearly' },
+            ]}
+          />
+          <TreeProductionChart bars={chartBars} treeName={tree.name} fitMode={fitMode} interactive />
+        </ChartLightbox>
+      )}
+
       {editing && <TreeFormSheet tree={tree} onClose={() => setEditing(false)} />}
       {addingEvent && <EventSheet tree={tree} onClose={() => setAddingEvent(false)} />}
 
       {archiving && (
-        <Sheet title={`Archive ${tree.name}`} onClose={() => setArchiving(false)}>
+        <Sheet title={`Archive ${tree.name}`} onClose={() => setArchiving(false)} hideDone>
           <p className="muted" style={{ margin: 0 }}>
             Archiving removes {tree.name} from your daily Garden Walk while preserving all of its historical harvest counts in charts and lifetime totals.
           </p>
@@ -299,35 +352,45 @@ export function TreeDetailScreen({
               onChange={(e) => setArchiveReason(e.target.value)}
             />
           </div>
-          <button
-            type="button"
-            className="btn btn-wide"
-            onClick={async () => {
-              await archiveTree(tree.id, todayIso(), archiveReason);
-              setArchiving(false);
-            }}
-          >
-            Archive Tree
-          </button>
+          <div className="form-actions">
+            <button type="button" className="btn btn-secondary" onClick={() => setArchiving(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={async () => {
+                await archiveTree(tree.id, todayIso(), archiveReason);
+                setArchiving(false);
+              }}
+            >
+              Archive Tree
+            </button>
+          </div>
         </Sheet>
       )}
 
       {confirmDelete && (
-        <Sheet title={`Delete ${tree.name}?`} onClose={() => setConfirmDelete(false)}>
+        <Sheet title={`Delete ${tree.name}?`} onClose={() => setConfirmDelete(false)} hideDone>
           <p className="error-text">
             This permanently deletes {tree.name}, its {stats.totalFigs} recorded figs, and {treeEvents.length} history events. Use Archive instead if you want to keep past harvest totals.
           </p>
-          <button
-            type="button"
-            className="btn btn-danger btn-wide"
-            onClick={async () => {
-              await deleteTree(tree.id);
-              setConfirmDelete(false);
-              onBack();
-            }}
-          >
-            Yes, Delete Permanently
-          </button>
+          <div className="form-actions">
+            <button type="button" className="btn btn-secondary" onClick={() => setConfirmDelete(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={async () => {
+                await deleteTree(tree.id);
+                setConfirmDelete(false);
+                onBack();
+              }}
+            >
+              Delete Permanently
+            </button>
+          </div>
         </Sheet>
       )}
     </div>
