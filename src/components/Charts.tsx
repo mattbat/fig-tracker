@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { describeWeatherCode } from '../data/weather';
 import type {
   CumulativeSeasonSeries,
+  CumulativeTreeSeries,
   DailyByTreeData,
   DailySeriesPoint,
+  MonthlyByTreeData,
   MonthlySeriesPoint,
 } from '../engine/analytics';
-import { dayOfYear, doyToLabel, formatDisplayDate, MONTH_SHORT } from '../engine/dates';
+import { dayOfYear, doyToLabel, formatDisplayDate, MONTH_SHORT, parseIsoDate } from '../engine/dates';
 import type { DailyWeather, HeatmapCell, VarietyRipeningWindow } from '../engine/types';
 import type { ChartFitMode } from './ChartLightbox';
 
-/** Distinct warm orchard/botanical palette for stacked per-tree daily bars. */
+/** Distinct warm orchard/botanical palette for stacked per-tree bars & lines. */
 const TREE_PALETTE = [
   '#3F1F3A', // deep fig plum
   '#5D703E', // olive leaf
@@ -147,6 +149,120 @@ export function MonthlyStackedChart({
   );
 }
 
+/** Monthly stacked bar chart broken down by producing tree. */
+export function MonthlyStackedByTreeChart({
+  data,
+  fitMode = 'fit',
+  interactive = false,
+}: {
+  data: MonthlyByTreeData;
+  fitMode?: ChartFitMode;
+  interactive?: boolean;
+}) {
+  const active = data.months.filter((m) => m.total > 0 || (m.month >= 6 && m.month <= 11));
+  const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
+  if (data.trees.length === 0) return <p className="muted" style={{ margin: 0 }}>No harvests match these filters.</p>;
+
+  const colorByTree = new Map(data.trees.map((t, i) => [t.treeId, treeSeriesColor(i)]));
+  const maxVal = Math.max(1, ...active.map((m) => m.total));
+  const w = fitMode === 'wide' ? Math.max(640, active.length * 76) : 520;
+  const h = 216;
+  const padL = 34;
+  const padR = 14;
+  const baseY = 180;
+  const plotH = 138;
+  const step = (w - padL - padR) / Math.max(1, active.length);
+  const barW = Math.min(38, Math.max(14, step - 10));
+  const selected = active.find((m) => m.month === selectedMonth);
+
+  return (
+    <div>
+      {interactive && (
+        <div className="chart-readout" role="status">
+          {selected ? (
+            <>
+              <div className="chart-readout-title">
+                <span>{MONTH_SHORT[selected.month - 1]}</span>
+                <span>{selected.total.toLocaleString()} figs</span>
+              </div>
+              <div className="chart-readout-breakdown">
+                {selected.segments.map((seg) => (
+                  <span key={seg.treeId} className="pill" style={{ background: '#fffdf8', border: `1.5px solid ${colorByTree.get(seg.treeId)}` }}>
+                    <span className="legend-dot" style={{ background: colorByTree.get(seg.treeId), marginRight: 2 }} />
+                    {seg.treeName}: {seg.count}
+                  </span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <span className="muted">Tap any month bar to see its per-tree breakdown.</span>
+          )}
+        </div>
+      )}
+      <div className={`chart-wrap ${fitMode}-mode`}>
+        <svg
+          className="chart-svg"
+          viewBox={`0 0 ${w} ${h}`}
+          style={fitMode === 'wide' ? { minWidth: w } : undefined}
+          role="img"
+          aria-label="Monthly harvest stacked by tree"
+        >
+          {[0, 0.5, 1].map((t) => {
+            const y = baseY - t * plotH;
+            return (
+              <g key={t}>
+                <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="rgba(63,31,58,0.1)" strokeDasharray={t > 0 ? '3 3' : undefined} />
+                <text x={padL - 6} y={y + 4} textAnchor="end" fontSize="10" fill="#6C5B4F">
+                  {Math.round(maxVal * t)}
+                </text>
+              </g>
+            );
+          })}
+          {active.map((m, idx) => {
+            const x = padL + idx * step + (step - barW) / 2;
+            const totalH = (m.total / maxVal) * plotH;
+            const isSel = selectedMonth === m.month;
+            let cursorY = baseY;
+            return (
+              <g
+                key={m.month}
+                style={interactive ? { cursor: 'pointer' } : undefined}
+                onClick={interactive ? () => setSelectedMonth(m.month) : undefined}
+              >
+                <title>
+                  {MONTH_SHORT[m.month - 1]}: {m.total} figs ({m.segments.map((s) => `${s.treeName}: ${s.count}`).join(', ')})
+                </title>
+                {interactive && <rect x={padL + idx * step} y={24} width={step} height={baseY - 20} fill={isSel ? 'rgba(63,31,58,0.08)' : 'transparent'} />}
+                {m.segments.map((seg) => {
+                  const segH = Math.max(1.5, (seg.count / maxVal) * plotH);
+                  cursorY -= segH;
+                  return <rect key={seg.treeId} x={x} y={cursorY} width={barW} height={segH} fill={colorByTree.get(seg.treeId)} />;
+                })}
+                {m.total > 0 && (
+                  <text x={x + barW / 2} y={baseY - totalH - 6} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#3F1F3A">
+                    {m.total}
+                  </text>
+                )}
+                <text x={x + barW / 2} y={198} textAnchor="middle" fontSize="11" fill={isSel ? '#3F1F3A' : '#6C5B4F'} fontWeight={isSel ? '700' : '400'}>
+                  {MONTH_SHORT[m.month - 1]}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+      <div className="chart-legend">
+        {data.trees.map((t, i) => (
+          <span key={t.treeId}>
+            <span className="legend-dot" style={{ background: treeSeriesColor(i) }} />
+            {t.treeName} ({t.total})
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function DailyTimelineChart({
   data,
   weatherByDate,
@@ -260,14 +376,7 @@ export function DailyTimelineChart({
                 {interactive && (
                   <rect x={padL + idx * step} y={24} width={step} height={baseY - 20} fill={isSel ? 'rgba(63,31,58,0.1)' : 'transparent'} />
                 )}
-                <rect
-                  x={x}
-                  y={baseY - bh}
-                  width={barW}
-                  height={Math.max(2, bh)}
-                  rx={2}
-                  fill={isSel ? '#3F1F3A' : '#8B3A42'}
-                />
+                <rect x={x} y={baseY - bh} width={barW} height={Math.max(2, bh)} rx={2} fill={isSel ? '#3F1F3A' : '#8B3A42'} />
                 {showWeather && wx?.precipIn && wx.precipIn > 0.02 && (
                   <circle cx={x + barW / 2} cy={baseY - bh - 5} r={2.5} fill="#3B7EA1" />
                 )}
@@ -419,28 +528,10 @@ export function DailyStackedByTreeChart({
                 {day.segments.map((seg) => {
                   const segH = Math.max(1.5, (seg.count / maxDay) * plotH);
                   cursorY -= segH;
-                  return (
-                    <rect
-                      key={seg.treeId}
-                      x={x}
-                      y={cursorY}
-                      width={barW}
-                      height={segH}
-                      fill={colorByTree.get(seg.treeId)}
-                    />
-                  );
+                  return <rect key={seg.treeId} x={x} y={cursorY} width={barW} height={segH} fill={colorByTree.get(seg.treeId)} />;
                 })}
                 {isSel && (
-                  <rect
-                    x={x - 1}
-                    y={cursorY - 1}
-                    width={barW + 2}
-                    height={baseY - cursorY + 2}
-                    fill="none"
-                    stroke="#2B211B"
-                    strokeWidth="1.5"
-                    rx={2}
-                  />
+                  <rect x={x - 1} y={cursorY - 1} width={barW + 2} height={baseY - cursorY + 2} fill="none" stroke="#2B211B" strokeWidth="1.5" rx={2} />
                 )}
                 {showTick && (
                   <text x={x + barW / 2} y={206} textAnchor="middle" fontSize="9.5" fill="#6C5B4F">
@@ -562,14 +653,7 @@ export function TreeProductionChart({
                 {interactive && (
                   <rect x={padL + idx * step} y={24} width={step} height={baseY - 20} fill={isSel ? 'rgba(63,31,58,0.08)' : 'transparent'} />
                 )}
-                <rect
-                  x={x}
-                  y={y}
-                  width={barW}
-                  height={Math.max(2, bh)}
-                  rx={3}
-                  fill={isSel ? '#3F1F3A' : bar.value > 0 ? '#6B7D47' : '#E7DEC9'}
-                />
+                <rect x={x} y={y} width={barW} height={Math.max(2, bh)} rx={3} fill={isSel ? '#3F1F3A' : bar.value > 0 ? '#6B7D47' : '#E7DEC9'} />
                 {bar.value > 0 && bars.length <= 14 && (
                   <text x={x + barW / 2} y={y - 5} textAnchor="middle" fontSize="10" fontWeight="700" fill="#3F1F3A">
                     {bar.value}
@@ -589,6 +673,7 @@ export function TreeProductionChart({
   );
 }
 
+/** Season calendar heatmap with month column headers and Mon/Wed/Fri row axis labels. */
 export function SeasonHeatmap({
   cells,
   interactive = false,
@@ -598,9 +683,28 @@ export function SeasonHeatmap({
 }) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   if (cells.length === 0) return null;
+
   const firstDow = new Date(`${cells[0]!.date}T00:00:00Z`).getUTCDay();
   const padded: (HeatmapCell | null)[] = [...Array<null>(firstDow).fill(null), ...cells];
+  const weekCount = Math.ceil(padded.length / 7);
   const selected = cells.find((c) => c.date === selectedDate);
+
+  // Determine the week column index where each month starts
+  const monthCols: { col: number; label: string }[] = [];
+  let lastMonth = -1;
+  for (let i = 0; i < padded.length; i++) {
+    const cell = padded[i];
+    if (!cell) continue;
+    const { month } = parseIsoDate(cell.date);
+    if (month !== lastMonth) {
+      lastMonth = month;
+      const col = Math.floor(i / 7);
+      // Avoid crowding two labels in adjacent columns
+      if (monthCols.length === 0 || col - monthCols[monthCols.length - 1]!.col >= 2) {
+        monthCols.push({ col, label: MONTH_SHORT[month - 1]! });
+      }
+    }
+  }
 
   return (
     <div>
@@ -619,23 +723,47 @@ export function SeasonHeatmap({
         </div>
       )}
       <div className="heatmap-scroll">
-        <div className="heatmap-grid" role="img" aria-label="Season harvest calendar heatmap">
-          {padded.map((cell, i) =>
-            cell ? (
-              <div
-                key={cell.date}
-                className={cell.level === 0 ? 'heat-cell' : `heat-cell l${cell.level}`}
-                style={{
-                  cursor: interactive ? 'pointer' : undefined,
-                  outline: selectedDate === cell.date ? '2px solid #2B211B' : undefined,
-                }}
-                title={`${formatDisplayDate(cell.date)}: ${cell.count} fig${cell.count === 1 ? '' : 's'}`}
-                onClick={interactive ? () => setSelectedDate(cell.date) : undefined}
-              />
-            ) : (
-              <div key={`pad-${i}`} style={{ width: 13, height: 13 }} />
-            ),
-          )}
+        <div className="heatmap-layout">
+          <div className="heatmap-dow-axis" aria-hidden="true">
+            <span />
+            <span>Mon</span>
+            <span />
+            <span>Wed</span>
+            <span />
+            <span>Fri</span>
+            <span />
+          </div>
+          <div className="heatmap-cols">
+            <div
+              className="heatmap-month-row"
+              style={{ gridTemplateColumns: `repeat(${weekCount}, 13px)` }}
+              aria-hidden="true"
+            >
+              {monthCols.map((m) => (
+                <span key={`${m.label}-${m.col}`} className="heatmap-month-label" style={{ gridColumn: m.col + 1 }}>
+                  {m.label}
+                </span>
+              ))}
+            </div>
+            <div className="heatmap-grid" role="img" aria-label="Season harvest calendar heatmap">
+              {padded.map((cell, i) =>
+                cell ? (
+                  <div
+                    key={cell.date}
+                    className={cell.level === 0 ? 'heat-cell' : `heat-cell l${cell.level}`}
+                    style={{
+                      cursor: interactive ? 'pointer' : undefined,
+                      outline: selectedDate === cell.date ? '2px solid #2B211B' : undefined,
+                    }}
+                    title={`${formatDisplayDate(cell.date)}: ${cell.count} fig${cell.count === 1 ? '' : 's'}`}
+                    onClick={interactive ? () => setSelectedDate(cell.date) : undefined}
+                  />
+                ) : (
+                  <div key={`pad-${i}`} style={{ width: 13, height: 13 }} />
+                ),
+              )}
+            </div>
+          </div>
         </div>
       </div>
       <div className="chart-legend" style={{ justifyContent: 'space-between' }}>
@@ -715,12 +843,7 @@ export function CumulativeYoYChart({
               <g key={s.year}>
                 <path d={path} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
                 {s.points.length > 0 && (
-                  <circle
-                    cx={xOf(s.points[s.points.length - 1]!.doy)}
-                    cy={yOf(s.points[s.points.length - 1]!.cumulative)}
-                    r={4}
-                    fill={color}
-                  />
+                  <circle cx={xOf(s.points[s.points.length - 1]!.doy)} cy={yOf(s.points[s.points.length - 1]!.cumulative)} r={4} fill={color} />
                 )}
               </g>
             );
@@ -739,6 +862,86 @@ export function CumulativeYoYChart({
   );
 }
 
+/** Cumulative yield lines per producing tree aligned by day of year. */
+export function CumulativeByTreeChart({
+  series,
+  fitMode = 'fit',
+}: {
+  series: CumulativeTreeSeries[];
+  fitMode?: ChartFitMode;
+}) {
+  if (series.length === 0) return <p className="muted" style={{ margin: 0 }}>Log harvests to compare trees over the season.</p>;
+
+  const w = fitMode === 'wide' ? 760 : 520;
+  const h = 204;
+  const padL = 38;
+  const padR = 16;
+  const baseY = 170;
+  const plotH = 136;
+  const maxTotal = Math.max(1, ...series.map((s) => s.total));
+  const minDoy = Math.min(150, ...series.flatMap((s) => s.points.map((p) => p.doy)));
+  const maxDoy = Math.max(320, ...series.flatMap((s) => s.points.map((p) => p.doy)));
+
+  const xOf = (doy: number) => padL + ((doy - minDoy) / Math.max(1, maxDoy - minDoy)) * (w - padL - padR);
+  const yOf = (val: number) => baseY - (val / maxTotal) * plotH;
+
+  return (
+    <div>
+      <div className={`chart-wrap ${fitMode}-mode`}>
+        <svg
+          className="chart-svg"
+          viewBox={`0 0 ${w} ${h}`}
+          style={fitMode === 'wide' ? { minWidth: w } : undefined}
+          role="img"
+          aria-label="Cumulative yield by tree"
+        >
+          {[0, 0.5, 1].map((t) => {
+            const y = baseY - t * plotH;
+            return (
+              <g key={t}>
+                <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="rgba(63,31,58,0.1)" strokeDasharray={t > 0 ? '3 3' : undefined} />
+                <text x={padL - 6} y={y + 4} textAnchor="end" fontSize="10" fill="#6C5B4F">
+                  {Math.round(maxTotal * t)}
+                </text>
+              </g>
+            );
+          })}
+
+          {[minDoy, Math.round((minDoy + maxDoy) / 2), maxDoy].map((doy) => (
+            <text key={doy} x={xOf(doy)} y={190} textAnchor="middle" fontSize="10" fill="#6C5B4F">
+              {doyToLabel(doy)}
+            </text>
+          ))}
+
+          {series.map((s, idx) => {
+            const color = treeSeriesColor(idx);
+            const path = s.points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${xOf(p.doy).toFixed(1)} ${yOf(p.cumulative).toFixed(1)}`).join(' ');
+            return (
+              <g key={s.treeId}>
+                <title>
+                  {s.treeName}: {s.total} figs
+                </title>
+                <path d={path} fill="none" stroke={color} strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
+                {s.points.length > 0 && (
+                  <circle cx={xOf(s.points[s.points.length - 1]!.doy)} cy={yOf(s.points[s.points.length - 1]!.cumulative)} r={3.5} fill={color} />
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+      <div className="chart-legend">
+        {series.map((s, idx) => (
+          <span key={s.treeId}>
+            <span className="legend-dot" style={{ background: treeSeriesColor(idx) }} />
+            {s.treeName} ({s.total.toLocaleString()})
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function RipeningWindowChart({
   windows,
   freezeDates,
@@ -749,7 +952,7 @@ export function RipeningWindowChart({
   interactive?: boolean;
 }) {
   const [selectedVariety, setSelectedVariety] = useState<string | null>(null);
-  if (windows.length === 0) return <p className="muted" style={{ margin: 0 }}>Log harvests to reveal each variety’s ripening window.</p>;
+  if (windows.length === 0) return <p className="muted" style={{ margin: 0 }}>Log harvests to reveal ripening windows.</p>;
 
   const minDoy = Math.min(150, ...windows.map((w) => w.earliestDoy));
   const maxDoy = Math.max(325, ...windows.map((w) => w.latestDoy));
@@ -775,7 +978,7 @@ export function RipeningWindowChart({
               </div>
             </>
           ) : (
-            <span className="muted">Tap any variety bar to see exact first, peak, and last ripening dates.</span>
+            <span className="muted">Tap any bar to see exact first, peak, and last ripening dates.</span>
           )}
         </div>
       )}

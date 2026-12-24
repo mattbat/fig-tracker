@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
   availableYears,
+  buildCumulativeByTree,
   buildCuttingsLedger,
   buildRecordHistory,
   buildSeasonHeatmap,
   buildYearOverYearCumulative,
   computePersonalRecordsAndMilestones,
   computeRipeningWindows,
+  computeTreeRipeningWindows,
   computeTreeLifetimeStats,
   dailyByTree,
   dailyTotals,
   enrichHarvests,
   filterHarvests,
   findFreezeDates,
+  monthlyByTree,
   monthlyTotals,
   placementOnDate,
   placementSplit,
@@ -252,5 +255,22 @@ describe('analytics aggregations, heatmaps, ripening windows, and records', () =
       [2025, 80],
       [2024, 30],
     ]);
+
+    const monthlyTree = monthlyByTree(only2025);
+    expect(monthlyTree.months[6]?.total).toBe(40);
+    expect(monthlyTree.months[6]?.segments).toEqual([
+      { treeId: 't1', treeName: 'Celeste', count: 35 },
+      { treeId: 't2', treeName: 'Celeste (B)', count: 5 },
+    ]);
+
+    const cumTrees = buildCumulativeByTree(only2025);
+    expect(cumTrees.map((s) => [s.treeName, s.total])).toEqual([
+      ['Olympian (C)', 40],
+      ['Celeste', 35],
+      ['Celeste (B)', 5],
+    ]);
+
+    const treeWindows = computeTreeRipeningWindows(only2025);
+    expect(treeWindows.map((w) => w.variety)).toEqual(['Celeste', 'Celeste (B)', 'Olympian (C)']);
   });
 });

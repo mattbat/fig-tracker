@@ -4,6 +4,7 @@ import { TreeProductionChart, type SimpleBarPoint } from '../components/Charts';
 import { EventSheet } from '../components/EventSheet';
 import { TreeFormSheet } from '../components/TreeFormSheet';
 import { FigPortrait, PlacementBadge, Section, Segmented, Sheet, TopBar } from '../components/ui';
+import { exportAndShareChart } from '../data/exportChartImage';
 import { archiveTree, deleteTree, deleteTreeEvent, restoreTree } from '../data/repo';
 import { describeWeatherCode } from '../data/weather';
 import { computeTreeLifetimeStats, dailyTotals, monthlyTotals } from '../engine/analytics';
@@ -213,8 +214,10 @@ export function TreeDetailScreen({
         >
           {stats.totalFigs > 0 && (
             <div className="chart-tap-hint">
-              <span>Tap chart for full screen &amp; bar details</span>
-              <span className="chart-expand-pill">⤢ Full Screen</span>
+              <span>Tap chart for details &amp; sharing</span>
+              <span className="chart-expand-icon" aria-hidden="true">
+                ⤢
+              </span>
             </div>
           )}
 
@@ -316,6 +319,18 @@ export function TreeDetailScreen({
           subtitle="Tap any bar for details · Rotate phone for landscape"
           fitMode={fitMode}
           onFitModeChange={setFitMode}
+          onShare={async (container) => {
+            const svg = container?.querySelector('svg');
+            if (!svg) throw new Error('Chart not ready to export.');
+            const outcome = await exportAndShareChart({
+              kind: 'svg',
+              title: `${tree.name} — ${chartMode[0]!.toUpperCase()}${chartMode.slice(1)} Production`,
+              subtitle: `${tree.variety} · ${stats.totalFigs.toLocaleString()} lifetime figs`,
+              svgElement: svg,
+            });
+            if (outcome === 'cancelled') return 'Share cancelled.';
+            return outcome === 'shared' ? 'Chart shared!' : 'Chart saved as PNG — ready to attach in Messages.';
+          }}
           onClose={() => setChartFullScreen(false)}
         >
           <Segmented

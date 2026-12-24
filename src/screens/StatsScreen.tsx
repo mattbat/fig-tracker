@@ -1,25 +1,32 @@
 import { useMemo, useState } from 'react';
 import { ChartLightbox, type ChartFitMode } from '../components/ChartLightbox';
 import {
+  CumulativeByTreeChart,
   CumulativeYoYChart,
   DailyStackedByTreeChart,
   DailyTimelineChart,
+  MonthlyStackedByTreeChart,
   MonthlyStackedChart,
   RipeningWindowChart,
   SeasonHeatmap,
+  treeSeriesColor,
 } from '../components/Charts';
 import { EmptyState, FigPortrait, Section, Segmented, TopBar } from '../components/ui';
+import { exportAndShareChart, type ChartExportLegendItem } from '../data/exportChartImage';
 import { saveSeasonNote } from '../data/repo';
 import {
   availableYears,
+  buildCumulativeByTree,
   buildSeasonHeatmap,
   buildYearOverYearCumulative,
   computePersonalRecordsAndMilestones,
   computeRipeningWindows,
+  computeTreeRipeningWindows,
   dailyByTree,
   dailyTotals,
   filterHarvests,
   findFreezeDates,
+  monthlyByTree,
   monthlyTotals,
   placementSplit,
   rankByTree,
@@ -30,6 +37,7 @@ import type { AnalyticsFilter, Placement } from '../engine/types';
 import type { OrchardData } from '../hooks/useOrchardData';
 
 type FullScreenChartId = 'timeline' | 'heatmap' | 'yoy' | 'ripening';
+const YOY_COLORS = ['#3F1F3A', '#5D703E', '#C9884B', '#B5443C', '#3B7EA1'];
 
 export function StatsScreen({
   data,
@@ -54,7 +62,10 @@ export function StatsScreen({
   const [placement, setPlacement] = useState<'all' | Placement>('all');
   const [variety, setVariety] = useState<string>('all');
   const [treeId, setTreeId] = useState<string>('all');
-  const [timelineMode, setTimelineMode] = useState<'monthly' | 'daily' | 'by-tree'>('monthly');
+  const [timelinePeriod, setTimelinePeriod] = useState<'monthly' | 'daily'>('monthly');
+  const [timelineGroup, setTimelineGroup] = useState<'summary' | 'by-tree'>('summary');
+  const [cumulativeGroup, setCumulativeGroup] = useState<'by-year' | 'by-tree'>('by-year');
+  const [ripeningGroup, setRipeningGroup] = useState<'by-variety' | 'by-tree'>('by-variety');
   const [showWeather, setShowWeather] = useState(true);
   const [rankMode, setRankMode] = useState<'tree' | 'variety'>('tree');
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
@@ -80,12 +91,16 @@ export function StatsScreen({
   const daily = useMemo(() => dailyTotals(filtered), [filtered]);
   const byTreeDaily = useMemo(() => dailyByTree(filtered), [filtered]);
   const monthly = useMemo(() => monthlyTotals(filtered), [filtered]);
+  const byTreeMonthly = useMemo(() => monthlyByTree(filtered), [filtered]);
   const byTree = useMemo(() => rankByTree(filtered, data.trees), [filtered, data.trees]);
   const byVariety = useMemo(() => rankByVariety(filtered), [filtered]);
   const heatmapYear = year === 'all' ? defaultYear : year;
   const heatmap = useMemo(() => buildSeasonHeatmap(allYearFiltered, heatmapYear), [allYearFiltered, heatmapYear]);
   const yoy = useMemo(() => buildYearOverYearCumulative(allYearFiltered), [allYearFiltered]);
-  const ripening = useMemo(() => computeRipeningWindows(filtered), [filtered]);
+  const cumulativeTrees = useMemo(() => buildCumulativeByTree(filtered), [filtered]);
+  const varietyRipening = useMemo(() => computeRipeningWindows(filtered), [filtered]);
+  const treeRipening = useMemo(() => computeTreeRipeningWindows(filtered), [filtered]);
+  const activeRipening = ripeningGroup === 'by-variety' ? varietyRipening : treeRipening;
   const freezeDates = useMemo(() => findFreezeDates(data.weather, heatmapYear), [data.weather, heatmapYear]);
   const { records, milestones } = useMemo(
     () => computePersonalRecordsAndMilestones(filtered, data.trees),
@@ -110,8 +125,73 @@ export function StatsScreen({
   const containerPct = split.total > 0 ? 100 - groundPct : 0;
 
   const openChartFullScreen = (id: FullScreenChartId) => {
-    setFitMode(id === 'timeline' && timelineMode !== 'monthly' ? 'wide' : 'fit');
+    setFitMode(id === 'timeline' && timelinePeriod === 'daily' ? 'wide' : 'fit');
     setFullScreenChart(id);
+  };
+
+  const chartSubtitle = year === 'all' ? 'All Time' : `${year} Season`;
+
+  const shareCurrentChart = async (id: FullScreenChartId, container: HTMLElement | null): Promise<string> => {
+    let outcome;
+    if (id === 'heatmap') {
+      outcome = await exportAndShareChart({
+        kind: 'heatmap',
+        title: `Harvest Heatmap · ${heatmapYear}`,
+        subtitle: `${total.toLocaleString()} figs`,
+        cells: heatmap,
+      });
+    } else if (id === 'ripening') {
+      outcome = await exportAndShareChart({
+        kind: 'ripening',
+        title: ripeningGroup === 'by-variety' ? 'Variety Ripening Windows' : 'Tree Ripening Windows',
+        subtitle: chartSubtitle,
+        windows: activeRipening,
+        freezeDates,
+      });
+    } else {
+      const svg = container?.querySelector('svg');
+      if (!svg) throw new Error('Chart not ready to export.');
+      let title = 'Orchard Harvest Chart';
+      let legend: ChartExportLegendItem[] = [];
+      if (id === 'timeline') {
+        if (timelinePeriod === 'monthly' && timelineGroup === 'summary') {
+          title = 'Monthly Orchard Yield';
+          legend = [
+            { label: 'In-Ground', color: '#5D703E' },
+            { label: 'Container', color: '#C9884B' },
+          ];
+        } else if (timelinePeriod === 'monthly' && timelineGroup === 'by-tree') {
+          title = 'Monthly Yield by Tree';
+          legend = byTreeMonthly.trees.map((t, i) => ({ label: `${t.treeName} (${t.total})`, color: treeSeriesColor(i) }));
+        } else if (timelinePeriod === 'daily' && timelineGroup === 'summary') {
+          title = 'Daily Orchard Harvest';
+          legend = [
+            { label: 'Daily Figs', color: '#8B3A42' },
+            ...(showWeather && data.weather.length > 0 ? [{ label: 'High Temp (°F)', color: '#C9884B' }] : []),
+          ];
+        } else {
+          title = 'Daily Harvest by Tree';
+          legend = byTreeDaily.trees.map((t, i) => ({ label: `${t.treeName} (${t.total})`, color: treeSeriesColor(i) }));
+        }
+      } else if (id === 'yoy') {
+        if (cumulativeGroup === 'by-year') {
+          title = 'Cumulative Yield · Year-over-Year';
+          legend = yoy.map((s, i) => ({ label: `${s.year} (${s.total.toLocaleString()})`, color: YOY_COLORS[i % YOY_COLORS.length]! }));
+        } else {
+          title = 'Cumulative Yield by Tree';
+          legend = cumulativeTrees.map((s, i) => ({ label: `${s.treeName} (${s.total.toLocaleString()})`, color: treeSeriesColor(i) }));
+        }
+      }
+      outcome = await exportAndShareChart({
+        kind: 'svg',
+        title,
+        subtitle: `${chartSubtitle} · ${total.toLocaleString()} figs`,
+        svgElement: svg,
+        legend,
+      });
+    }
+    if (outcome === 'cancelled') return 'Share cancelled.';
+    return outcome === 'shared' ? 'Chart shared!' : 'Chart saved as PNG — ready to attach in Messages.';
   };
 
   return (
@@ -250,21 +330,31 @@ export function StatsScreen({
             </div>
           )}
 
-          {/* Main Orchard Timeline Chart */}
+          {/* Main Orchard Timeline Chart (Monthly / Daily + Placement / By Tree) */}
           <Section
             title="Orchard Yield Timeline"
             stackedHead
             aside={
-              <Segmented
-                label="Timeline granularity"
-                value={timelineMode}
-                onChange={setTimelineMode}
-                options={[
-                  { value: 'monthly', label: 'Monthly' },
-                  { value: 'daily', label: 'Daily' },
-                  { value: 'by-tree', label: 'Daily by Tree' },
-                ]}
-              />
+              <div className="row-wrap" style={{ width: '100%', justifyContent: 'space-between' }}>
+                <Segmented
+                  label="Timeline granularity"
+                  value={timelinePeriod}
+                  onChange={setTimelinePeriod}
+                  options={[
+                    { value: 'monthly', label: 'Monthly' },
+                    { value: 'daily', label: 'Daily' },
+                  ]}
+                />
+                <Segmented
+                  label="Timeline breakdown"
+                  value={timelineGroup}
+                  onChange={setTimelineGroup}
+                  options={[
+                    { value: 'summary', label: timelinePeriod === 'monthly' ? 'Placement' : 'Total' },
+                    { value: 'by-tree', label: 'By Tree' },
+                  ]}
+                />
+              </div>
             }
           >
             <div
@@ -281,15 +371,13 @@ export function StatsScreen({
               }}
             >
               <div className="chart-tap-hint">
-                <span>Tap chart for full screen &amp; daily bar details</span>
-                <span className="chart-expand-pill">⤢ Full Screen</span>
+                <span>Tap chart for details &amp; sharing</span>
+                <span className="chart-expand-icon" aria-hidden="true">
+                  ⤢
+                </span>
               </div>
-              {timelineMode === 'daily' && data.weather.length > 0 && (
-                <div
-                  className="row-between"
-                  style={{ marginBottom: 8 }}
-                  onClick={(e) => e.stopPropagation()}
-                >
+              {timelinePeriod === 'daily' && timelineGroup === 'summary' && data.weather.length > 0 && (
+                <div className="row-between" style={{ marginBottom: 8 }} onClick={(e) => e.stopPropagation()}>
                   <span className="muted">Overlay daily high temp &amp; rain</span>
                   <button
                     type="button"
@@ -301,9 +389,13 @@ export function StatsScreen({
                   </button>
                 </div>
               )}
-              {timelineMode === 'monthly' ? (
-                <MonthlyStackedChart data={monthly} />
-              ) : timelineMode === 'daily' ? (
+              {timelinePeriod === 'monthly' ? (
+                timelineGroup === 'summary' ? (
+                  <MonthlyStackedChart data={monthly} />
+                ) : (
+                  <MonthlyStackedByTreeChart data={byTreeMonthly} />
+                )
+              ) : timelineGroup === 'summary' ? (
                 <DailyTimelineChart data={daily} weatherByDate={data.weatherByDate} showWeather={showWeather} />
               ) : (
                 <DailyStackedByTreeChart data={byTreeDaily} weatherByDate={data.weatherByDate} />
@@ -378,15 +470,30 @@ export function StatsScreen({
               }}
             >
               <div className="chart-tap-hint">
-                <span>Tap heatmap to inspect individual days</span>
-                <span className="chart-expand-pill">⤢ Full Screen</span>
+                <span>Tap to inspect days &amp; share</span>
+                <span className="chart-expand-icon" aria-hidden="true">
+                  ⤢
+                </span>
               </div>
               <SeasonHeatmap cells={heatmap} />
             </div>
           </Section>
 
-          {/* Cumulative & Year-over-Year Overlay */}
-          <Section title="Cumulative Yield &amp; Year-over-Year">
+          {/* Cumulative & Year-over-Year / By Tree Overlay */}
+          <Section
+            title="Cumulative Yield"
+            aside={
+              <Segmented
+                label="Cumulative grouping"
+                value={cumulativeGroup}
+                onChange={setCumulativeGroup}
+                options={[
+                  { value: 'by-year', label: 'By Year' },
+                  { value: 'by-tree', label: 'By Tree' },
+                ]}
+              />
+            }
+          >
             <div
               className="card chart-card-clickable"
               onClick={() => openChartFullScreen('yoy')}
@@ -401,21 +508,40 @@ export function StatsScreen({
               }}
             >
               <div className="chart-tap-hint">
-                <span>Tap chart for full screen</span>
-                <span className="chart-expand-pill">⤢ Full Screen</span>
+                <span>Tap to expand &amp; share</span>
+                <span className="chart-expand-icon" aria-hidden="true">
+                  ⤢
+                </span>
               </div>
-              <CumulativeYoYChart series={yoy} />
+              {cumulativeGroup === 'by-year' ? (
+                <CumulativeYoYChart series={yoy} />
+              ) : (
+                <CumulativeByTreeChart series={cumulativeTrees} />
+              )}
             </div>
           </Section>
 
-          {/* Ripening Window Calendar */}
-          <Section title="Variety Ripening Windows">
+          {/* Ripening Window Calendar (By Variety or By Tree) */}
+          <Section
+            title="Ripening Windows"
+            aside={
+              <Segmented
+                label="Ripening grouping"
+                value={ripeningGroup}
+                onChange={setRipeningGroup}
+                options={[
+                  { value: 'by-variety', label: 'By Variety' },
+                  { value: 'by-tree', label: 'By Tree' },
+                ]}
+              />
+            }
+          >
             <div
               className="card chart-card-clickable"
               onClick={() => openChartFullScreen('ripening')}
               role="button"
               tabIndex={0}
-              aria-label="Open Variety Ripening Windows full screen"
+              aria-label="Open Ripening Windows full screen"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
@@ -424,10 +550,12 @@ export function StatsScreen({
               }}
             >
               <div className="chart-tap-hint">
-                <span>Tap chart to inspect exact variety dates</span>
-                <span className="chart-expand-pill">⤢ Full Screen</span>
+                <span>Tap to inspect dates &amp; share</span>
+                <span className="chart-expand-icon" aria-hidden="true">
+                  ⤢
+                </span>
               </div>
-              <RipeningWindowChart windows={ripening} freezeDates={freezeDates} />
+              <RipeningWindowChart windows={activeRipening} freezeDates={freezeDates} />
             </div>
           </Section>
 
@@ -499,42 +627,57 @@ export function StatsScreen({
         </>
       )}
 
-      {/* Full-Screen Chart Viewer */}
+      {/* Full-Screen Chart Viewer with Share PNG Export */}
       {fullScreenChart && (
         <ChartLightbox
           title={
             fullScreenChart === 'timeline'
-              ? timelineMode === 'monthly'
-                ? 'Monthly Orchard Yield'
-                : timelineMode === 'daily'
-                  ? 'Daily Orchard Harvest'
-                  : 'Daily Harvest by Tree'
+              ? timelinePeriod === 'monthly'
+                ? timelineGroup === 'by-tree'
+                  ? 'Monthly Yield by Tree'
+                  : 'Monthly Orchard Yield'
+                : timelineGroup === 'by-tree'
+                  ? 'Daily Harvest by Tree'
+                  : 'Daily Orchard Harvest'
               : fullScreenChart === 'heatmap'
                 ? `Harvest Heatmap · ${heatmapYear}`
                 : fullScreenChart === 'yoy'
-                  ? 'Cumulative Yield & Year-over-Year'
-                  : 'Variety Ripening Windows'
+                  ? cumulativeGroup === 'by-tree'
+                    ? 'Cumulative Yield by Tree'
+                    : 'Cumulative Yield · Year-over-Year'
+                  : ripeningGroup === 'by-tree'
+                    ? 'Tree Ripening Windows'
+                    : 'Variety Ripening Windows'
           }
-          subtitle={year === 'all' ? 'All Time · Rotate phone for landscape' : `${year} Season · Rotate phone for landscape`}
+          subtitle={`${chartSubtitle} · Rotate phone for landscape`}
           fitMode={fitMode}
           onFitModeChange={setFitMode}
           showFitToggle={fullScreenChart === 'timeline' || fullScreenChart === 'yoy'}
+          onShare={(container) => shareCurrentChart(fullScreenChart, container)}
           onClose={() => setFullScreenChart(null)}
         >
           {fullScreenChart === 'timeline' && (
             <>
               <div className="row-between" style={{ flexWrap: 'wrap' }}>
                 <Segmented
-                  label="Full screen timeline mode"
-                  value={timelineMode}
-                  onChange={setTimelineMode}
+                  label="Full screen timeline period"
+                  value={timelinePeriod}
+                  onChange={setTimelinePeriod}
                   options={[
                     { value: 'monthly', label: 'Monthly' },
                     { value: 'daily', label: 'Daily' },
-                    { value: 'by-tree', label: 'Daily by Tree' },
                   ]}
                 />
-                {timelineMode === 'daily' && data.weather.length > 0 && (
+                <Segmented
+                  label="Full screen timeline breakdown"
+                  value={timelineGroup}
+                  onChange={setTimelineGroup}
+                  options={[
+                    { value: 'summary', label: timelinePeriod === 'monthly' ? 'Placement' : 'Total' },
+                    { value: 'by-tree', label: 'By Tree' },
+                  ]}
+                />
+                {timelinePeriod === 'daily' && timelineGroup === 'summary' && data.weather.length > 0 && (
                   <button
                     type="button"
                     className="btn btn-sm btn-secondary"
@@ -545,9 +688,13 @@ export function StatsScreen({
                   </button>
                 )}
               </div>
-              {timelineMode === 'monthly' ? (
-                <MonthlyStackedChart data={monthly} fitMode={fitMode} interactive />
-              ) : timelineMode === 'daily' ? (
+              {timelinePeriod === 'monthly' ? (
+                timelineGroup === 'summary' ? (
+                  <MonthlyStackedChart data={monthly} fitMode={fitMode} interactive />
+                ) : (
+                  <MonthlyStackedByTreeChart data={byTreeMonthly} fitMode={fitMode} interactive />
+                )
+              ) : timelineGroup === 'summary' ? (
                 <DailyTimelineChart data={daily} weatherByDate={data.weatherByDate} showWeather={showWeather} fitMode={fitMode} interactive />
               ) : (
                 <DailyStackedByTreeChart data={byTreeDaily} weatherByDate={data.weatherByDate} fitMode={fitMode} interactive />
@@ -555,8 +702,38 @@ export function StatsScreen({
             </>
           )}
           {fullScreenChart === 'heatmap' && <SeasonHeatmap cells={heatmap} interactive />}
-          {fullScreenChart === 'yoy' && <CumulativeYoYChart series={yoy} fitMode={fitMode} />}
-          {fullScreenChart === 'ripening' && <RipeningWindowChart windows={ripening} freezeDates={freezeDates} interactive />}
+          {fullScreenChart === 'yoy' && (
+            <>
+              <Segmented
+                label="Full screen cumulative grouping"
+                value={cumulativeGroup}
+                onChange={setCumulativeGroup}
+                options={[
+                  { value: 'by-year', label: 'By Year' },
+                  { value: 'by-tree', label: 'By Tree' },
+                ]}
+              />
+              {cumulativeGroup === 'by-year' ? (
+                <CumulativeYoYChart series={yoy} fitMode={fitMode} />
+              ) : (
+                <CumulativeByTreeChart series={cumulativeTrees} fitMode={fitMode} />
+              )}
+            </>
+          )}
+          {fullScreenChart === 'ripening' && (
+            <>
+              <Segmented
+                label="Full screen ripening grouping"
+                value={ripeningGroup}
+                onChange={setRipeningGroup}
+                options={[
+                  { value: 'by-variety', label: 'By Variety' },
+                  { value: 'by-tree', label: 'By Tree' },
+                ]}
+              />
+              <RipeningWindowChart windows={activeRipening} freezeDates={freezeDates} interactive />
+            </>
+          )}
         </ChartLightbox>
       )}
     </div>

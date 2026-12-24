@@ -187,6 +187,123 @@ export function dailyByTree(entries: readonly EnrichedHarvest[]): DailyByTreeDat
   return { trees, days };
 }
 
+export interface MonthlyByTreeMonth {
+  month: number;
+  total: number;
+  segments: { treeId: string; treeName: string; count: number }[];
+}
+
+export interface MonthlyByTreeData {
+  trees: { treeId: string; treeName: string; variety: string; total: number }[];
+  months: MonthlyByTreeMonth[];
+}
+
+/** Monthly stacked bar breakdown by tree (only producing trees included, ordered by total desc). */
+export function monthlyByTree(entries: readonly EnrichedHarvest[]): MonthlyByTreeData {
+  const treeTotals = new Map<string, { treeId: string; treeName: string; variety: string; total: number }>();
+  const monthMaps: Map<string, number>[] = Array.from({ length: 12 }, () => new Map());
+
+  for (const e of entries) {
+    const existing = treeTotals.get(e.treeId);
+    if (existing) existing.total += e.count;
+    else treeTotals.set(e.treeId, { treeId: e.treeId, treeName: e.treeName, variety: e.variety, total: e.count });
+    const mMap = monthMaps[e.month - 1];
+    if (mMap) mMap.set(e.treeId, (mMap.get(e.treeId) ?? 0) + e.count);
+  }
+
+  const trees = [...treeTotals.values()].sort((a, b) => b.total - a.total || a.treeName.localeCompare(b.treeName));
+  const treeOrder = trees.map((t) => t.treeId);
+  const nameMap = new Map(trees.map((t) => [t.treeId, t.treeName]));
+
+  const months: MonthlyByTreeMonth[] = monthMaps.map((mMap, idx) => {
+    const segments: { treeId: string; treeName: string; count: number }[] = [];
+    let total = 0;
+    for (const treeId of treeOrder) {
+      const count = mMap.get(treeId) ?? 0;
+      if (count > 0) {
+        segments.push({ treeId, treeName: nameMap.get(treeId) ?? treeId, count });
+        total += count;
+      }
+    }
+    return { month: idx + 1, total, segments };
+  });
+
+  return { trees, months };
+}
+
+export interface CumulativeTreeSeries {
+  treeId: string;
+  treeName: string;
+  total: number;
+  points: { doy: number; cumulative: number }[];
+}
+
+/** Cumulative season curves per producing tree (aligned by day of year). */
+export function buildCumulativeByTree(entries: readonly EnrichedHarvest[]): CumulativeTreeSeries[] {
+  const byTree = new Map<string, { treeName: string; doyMap: Map<number, number> }>();
+  for (const e of entries) {
+    let bucket = byTree.get(e.treeId);
+    if (!bucket) {
+      bucket = { treeName: e.treeName, doyMap: new Map() };
+      byTree.set(e.treeId, bucket);
+    }
+    bucket.doyMap.set(e.dayOfYear, (bucket.doyMap.get(e.dayOfYear) ?? 0) + e.count);
+  }
+
+  return [...byTree.entries()]
+    .map(([treeId, { treeName, doyMap }]) => {
+      const doys = [...doyMap.keys()].sort((a, b) => a - b);
+      let running = 0;
+      const points = doys.map((doy) => {
+        running += doyMap.get(doy) ?? 0;
+        return { doy, cumulative: running };
+      });
+      return { treeId, treeName, total: running, points };
+    })
+    .sort((a, b) => b.total - a.total || a.treeName.localeCompare(b.treeName));
+}
+
+/** Observed ripening window per individual tree (useful when comparing multiple trees of the same variety). */
+export function computeTreeRipeningWindows(entries: readonly EnrichedHarvest[]): VarietyRipeningWindow[] {
+  const grouped = new Map<
+    string,
+    { treeName: string; figArt: FigArtType; total: number; years: Set<number>; samples: { doy: number; count: number }[] }
+  >();
+
+  for (const e of entries) {
+    let bucket = grouped.get(e.treeId);
+    if (!bucket) {
+      bucket = { treeName: e.treeName, figArt: e.figArt, total: 0, years: new Set(), samples: [] };
+      grouped.set(e.treeId, bucket);
+    }
+    bucket.total += e.count;
+    bucket.years.add(e.year);
+    bucket.samples.push({ doy: e.dayOfYear, count: e.count });
+  }
+
+  return [...grouped.values()]
+    .map((bucket) => {
+      let earliestDoy = 366;
+      let latestDoy = 1;
+      for (const s of bucket.samples) {
+        if (s.doy < earliestDoy) earliestDoy = s.doy;
+        if (s.doy > latestDoy) latestDoy = s.doy;
+      }
+      return {
+        variety: bucket.treeName,
+        figArt: bucket.figArt,
+        totalFigs: bucket.total,
+        seasons: bucket.years.size,
+        earliestDoy,
+        latestDoy,
+        peakStartDoy: weightedPercentileDoy(bucket.samples, 0.25),
+        peakDoy: weightedPercentileDoy(bucket.samples, 0.5),
+        peakEndDoy: weightedPercentileDoy(bucket.samples, 0.75),
+      };
+    })
+    .sort((a, b) => a.earliestDoy - b.earliestDoy || b.totalFigs - a.totalFigs);
+}
+
 export interface DayRecordProgression {
   date: string;
   count: number;

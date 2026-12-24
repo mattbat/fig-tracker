@@ -81,19 +81,28 @@ describe('HarvestScreen and StatsScreen interactive flows', () => {
     expect(await screen.findByRole('option', { name: '2025' })).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Filter by season'), '2025');
 
-    // Switch to Daily timeline, Daily by Tree stacked chart, and full-screen lightbox
+    // Switch to Daily timeline, By Tree stacked chart (both Daily & Monthly), Cumulative By Tree, Ripening By Tree, and full-screen lightbox
     await user.click(screen.getByRole('radio', { name: 'Daily' }));
     expect(await screen.findByRole('img', { name: 'Daily harvest timeline' })).toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: 'Daily by Tree' }));
+    const byTreeRadios = screen.getAllByRole('radio', { name: 'By Tree' });
+    await user.click(byTreeRadios[0]!); // Timeline By Tree
     expect(await screen.findByRole('img', { name: 'Daily harvest stacked by tree' })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Monthly' }));
+    expect(await screen.findByRole('img', { name: 'Monthly harvest stacked by tree' })).toBeInTheDocument();
 
     // Open full-screen chart modal and toggle Fit / Wide
     await user.click(screen.getByRole('button', { name: 'Open Orchard Yield Timeline full screen' }));
-    expect(await screen.findByRole('dialog', { name: 'Daily Harvest by Tree' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Monthly Yield by Tree' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: 'Fit' }));
     await user.click(screen.getByRole('button', { name: 'Close' }));
 
-    await user.click(screen.getByRole('radio', { name: 'By Variety' }));
+    // Cumulative By Tree & Ripening By Tree
+    await user.click(byTreeRadios[2]!); // Cumulative By Tree
+    expect(await screen.findByRole('img', { name: 'Cumulative yield by tree' })).toBeInTheDocument();
+    await user.click(byTreeRadios[3]!); // Ripening By Tree
+
+    await user.click(screen.getAllByRole('radio', { name: 'By Variety' })[0]!);
 
     // Save season note
     await user.type(screen.getByLabelText('Season notes for 2025'), 'Great July flush');

@@ -33,16 +33,22 @@ describe('Fig Tracker App workflows', () => {
 
     expect(await screen.findByRole('heading', { name: 'Celeste' })).toBeInTheDocument();
 
-    // Tap +5 Figs and verify basket updates
+    // Tap +5 Figs then +1 Fig: verify multi-level undo shows exact action labels
     await user.click(screen.getByRole('button', { name: /Add 5 figs to Celeste/i }));
+    await user.click(screen.getByRole('button', { name: /Add 1 fig to Celeste/i }));
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Edit count for Celeste, currently 6/i)).toBeInTheDocument();
+    });
+
+    // First undo reverts +1 (showing exact label "+1 Celeste" and stack count "(2)")
+    expect(screen.getByRole('button', { name: /Undo \+1 Celeste \(2\)/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Undo \+1 Celeste/i }));
     await waitFor(() => {
       expect(screen.getByLabelText(/Edit count for Celeste, currently 5/i)).toBeInTheDocument();
     });
 
-    // Undo inside Today's Basket restores 0 (and there is no bottom toast duplicate)
-    const undoButtons = screen.getAllByRole('button', { name: /Undo/i });
-    expect(undoButtons).toHaveLength(1);
-    await user.click(undoButtons[0]!);
+    // Second undo reverts +5 back to 0
+    await user.click(screen.getByRole('button', { name: /Undo \+5 Celeste/i }));
     await waitFor(() => {
       expect(screen.getByLabelText(/Edit count for Celeste, currently 0/i)).toBeInTheDocument();
     });

@@ -17,7 +17,8 @@ interface UndoAction {
   treeName: string;
   date: string;
   previous: HarvestEntry | undefined;
-  summary: string;
+  /** Exact action performed, e.g. "+5 Celeste", "−1 Olympian", "Celeste 2→8". */
+  actionLabel: string;
 }
 
 export function HarvestScreen({
@@ -38,14 +39,27 @@ export function HarvestScreen({
   const [placementFilter, setPlacementFilter] = useState<'all' | Placement>('all');
   const [search, setSearch] = useState('');
   const [reordering, setReordering] = useState(false);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOrder, setDragOrder] = useState<string[] | null>(null);
+  const dragOrderRef = useRef<string[] | null>(null);
+  const rowElsRef = useRef<Map<string, HTMLElement>>(new Map());
   const [editingTree, setEditingTree] = useState<Tree | null>(null);
   const [customCount, setCustomCount] = useState('');
   const [customNotes, setCustomNotes] = useState('');
-  const [undo, setUndo] = useState<UndoAction | null>(null);
+  const [undoByDate, setUndoByDate] = useState<Record<string, UndoAction[]>>({});
   const weatherFetchedRef = useRef<Set<string>>(new Set());
 
   const today = todayIso();
   const dayWeather = data.weatherByDate.get(selectedDate);
+  const dayUndoStack = undoByDate[selectedDate] ?? [];
+  const topUndo = dayUndoStack[dayUndoStack.length - 1] ?? null;
+
+  const pushUndo = (action: UndoAction) => {
+    setUndoByDate((prev) => ({
+      ...prev,
+      [action.date]: [...(prev[action.date] ?? []), action],
+    }));
+  };
 
   // Automatically log daily weather for a date when the user has a location and picks figs on it.
   const ensureWeatherForDate = async (date: string) => {
@@ -61,7 +75,6 @@ export function HarvestScreen({
     }
   };
 
-  // Also quietly fetch today's weather when viewing a date that already has harvests.
   const dayHarvestMap = useMemo(() => {
     const map = new Map<string, HarvestEntry>();
     for (const h of data.harvests) {
@@ -83,32 +96,53 @@ export function HarvestScreen({
     return sum;
   }, [dayHarvestMap]);
 
+  const orderedActiveTrees = useMemo(() => {
+    if (!dragOrder) return data.activeTrees;
+    const byId = new Map(data.activeTrees.map((t) => [t.id, t]));
+    const list: Tree[] = [];
+    for (const id of dragOrder) {
+      const t = byId.get(id);
+      if (t) list.push(t);
+    }
+    for (const t of data.activeTrees) {
+      if (!dragOrder.includes(t.id)) list.push(t);
+    }
+    return list;
+  }, [data.activeTrees, dragOrder]);
+
   const visibleTrees = useMemo(() => {
+    if (reordering) return orderedActiveTrees;
     const q = search.trim().toLowerCase();
-    return data.activeTrees.filter((t) => {
+    return orderedActiveTrees.filter((t) => {
       if (placementFilter !== 'all' && t.placement !== placementFilter) return false;
       if (q && !t.name.toLowerCase().includes(q) && !t.variety.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [data.activeTrees, placementFilter, search]);
+  }, [orderedActiveTrees, reordering, placementFilter, search]);
 
   const handleAdjust = async (tree: Tree, delta: number) => {
     const previous = await adjustDailyHarvest(tree.id, selectedDate, delta);
-    const nextCount = Math.max(0, (previous?.count ?? 0) + delta);
-    setUndo({
+    const prevCount = previous?.count ?? 0;
+    const nextCount = Math.max(0, prevCount + delta);
+    if (nextCount === prevCount) return;
+    const sign = delta > 0 ? `+${delta}` : `−${Math.abs(delta)}`;
+    pushUndo({
       treeId: tree.id,
       treeName: tree.name,
       date: selectedDate,
       previous,
-      summary: `${tree.name}: ${nextCount} fig${nextCount === 1 ? '' : 's'}`,
+      actionLabel: `${sign} ${tree.name}`,
     });
     if (nextCount > 0) void ensureWeatherForDate(selectedDate);
   };
 
   const handleUndo = async () => {
-    if (!undo) return;
-    await restoreHarvestSnapshot(undo.treeId, undo.date, undo.previous);
-    setUndo(null);
+    if (!topUndo) return;
+    await restoreHarvestSnapshot(topUndo.treeId, topUndo.date, topUndo.previous);
+    setUndoByDate((prev) => {
+      const stack = prev[topUndo.date] ?? [];
+      return { ...prev, [topUndo.date]: stack.slice(0, -1) };
+    });
   };
 
   const openCustomEdit = (tree: Tree) => {
@@ -122,12 +156,13 @@ export function HarvestScreen({
     if (!editingTree) return;
     const count = Math.max(0, Math.round(Number(customCount) || 0));
     const previous = await setDailyHarvest(editingTree.id, selectedDate, count, customNotes);
-    setUndo({
+    const prevCount = previous?.count ?? 0;
+    pushUndo({
       treeId: editingTree.id,
       treeName: editingTree.name,
       date: selectedDate,
       previous,
-      summary: `${editingTree.name} set to ${count}`,
+      actionLabel: `${editingTree.name} ${prevCount}→${count}`,
     });
     if (count > 0) void ensureWeatherForDate(selectedDate);
     setEditingTree(null);
@@ -142,6 +177,62 @@ export function HarvestScreen({
     const [item] = next.splice(idx, 1);
     next.splice(target, 0, item!);
     await reorderTrees(next);
+  };
+
+  const startDrag = (treeId: string, e: React.PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    if (typeof e.currentTarget.setPointerCapture === 'function') {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture failures in synthetic test events
+      }
+    }
+    const initial = data.activeTrees.map((t) => t.id);
+    dragOrderRef.current = initial;
+    setDragOrder(initial);
+    setDraggingId(treeId);
+  };
+
+  const moveDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!draggingId || !dragOrderRef.current) return;
+    const currentOrder = dragOrderRef.current;
+    const fromIdx = currentOrder.indexOf(draggingId);
+    if (fromIdx < 0) return;
+
+    // Find which row midpoint the pointer has crossed
+    let targetIdx = fromIdx;
+    for (let i = 0; i < currentOrder.length; i++) {
+      const id = currentOrder[i]!;
+      const el = rowElsRef.current.get(id);
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      const mid = rect.top + rect.height / 2;
+      if (e.clientY > mid) {
+        targetIdx = i;
+      } else {
+        if (i < fromIdx) targetIdx = Math.min(targetIdx, i);
+        break;
+      }
+    }
+
+    if (targetIdx !== fromIdx) {
+      const next = [...currentOrder];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(targetIdx, 0, moved!);
+      dragOrderRef.current = next;
+      setDragOrder(next);
+    }
+  };
+
+  const endDrag = async () => {
+    const finalOrder = dragOrderRef.current;
+    dragOrderRef.current = null;
+    setDraggingId(null);
+    setDragOrder(null);
+    if (finalOrder && finalOrder.length > 0) {
+      await reorderTrees(finalOrder);
+    }
   };
 
   const weatherMeta = dayWeather ? describeWeatherCode(dayWeather.weatherCode) : null;
@@ -237,10 +328,11 @@ export function HarvestScreen({
             </button>
           )}
         </div>
-        {undo && (
+        {topUndo && (
           <div className="basket-actions">
             <button type="button" className="basket-btn" onClick={() => void handleUndo()}>
-              ↶ Undo ({undo.summary})
+              ↶ Undo {topUndo.actionLabel}
+              {dayUndoStack.length > 1 ? ` (${dayUndoStack.length})` : ''}
             </button>
           </div>
         )}
@@ -260,32 +352,34 @@ export function HarvestScreen({
         <>
           {/* Quick filter bar */}
           <div className="stack" style={{ marginBottom: 12 }}>
-            <div className="row-between" style={{ flexWrap: 'wrap' }}>
-              <Segmented
-                label="Filter by placement"
-                value={placementFilter}
-                onChange={setPlacementFilter}
-                options={[
-                  { value: 'all', label: `All (${data.activeTrees.length})` },
-                  { value: 'in-ground', label: 'In-Ground' },
-                  { value: 'container', label: 'Container' },
-                ]}
-              />
-              {data.activeTrees.length > 6 && (
-                <input
-                  type="search"
-                  className="input"
-                  style={{ maxWidth: 210, padding: '7px 11px', fontSize: '0.86rem' }}
-                  placeholder="Find tree or variety…"
-                  aria-label="Filter trees"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+            {!reordering && (
+              <div className="row-between" style={{ flexWrap: 'wrap' }}>
+                <Segmented
+                  label="Filter by placement"
+                  value={placementFilter}
+                  onChange={setPlacementFilter}
+                  options={[
+                    { value: 'all', label: `All (${data.activeTrees.length})` },
+                    { value: 'in-ground', label: 'In-Ground' },
+                    { value: 'container', label: 'Container' },
+                  ]}
                 />
-              )}
-            </div>
+                {data.activeTrees.length > 6 && (
+                  <input
+                    type="search"
+                    className="input"
+                    style={{ maxWidth: 210, padding: '7px 11px', fontSize: '0.86rem' }}
+                    placeholder="Find tree or variety…"
+                    aria-label="Filter trees"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                )}
+              </div>
+            )}
             {reordering && (
               <p className="muted" style={{ margin: 0 }}>
-                Arrange trees in the exact path you walk through your yard. Order saves automatically.
+                Drag the <strong>⋮⋮</strong> handle (or tap ↑/↓) to arrange trees in the exact path you walk through your yard.
               </p>
             )}
           </div>
@@ -294,9 +388,30 @@ export function HarvestScreen({
             {visibleTrees.map((tree, index) => {
               const entry = dayHarvestMap.get(tree.id);
               const count = entry?.count ?? 0;
+              const isDragging = draggingId === tree.id;
               return (
-                <article key={tree.id} className={count > 0 ? 'harvest-row picked' : 'harvest-row'}>
+                <article
+                  key={tree.id}
+                  ref={(el) => {
+                    if (el) rowElsRef.current.set(tree.id, el);
+                    else rowElsRef.current.delete(tree.id);
+                  }}
+                  className={`harvest-row${count > 0 ? ' picked' : ''}${isDragging ? ' dragging' : ''}`}
+                >
                   <div className="harvest-row-main">
+                    {reordering && (
+                      <button
+                        type="button"
+                        className="drag-handle"
+                        aria-label={`Drag to reorder ${tree.name}`}
+                        onPointerDown={(e) => startDrag(tree.id, e)}
+                        onPointerMove={moveDrag}
+                        onPointerUp={() => void endDrag()}
+                        onPointerCancel={() => void endDrag()}
+                      >
+                        ⋮⋮
+                      </button>
+                    )}
                     <button
                       type="button"
                       style={{ border: 'none', background: 'none', padding: 0, display: 'flex' }}
@@ -445,7 +560,13 @@ export function HarvestScreen({
                   const id = harvestId(editingTree.id, selectedDate);
                   const prev = data.harvests.find((h) => h.id === id);
                   await setDailyHarvest(editingTree.id, selectedDate, 0);
-                  setUndo({ treeId: editingTree.id, treeName: editingTree.name, date: selectedDate, previous: prev, summary: `Cleared ${editingTree.name}` });
+                  pushUndo({
+                    treeId: editingTree.id,
+                    treeName: editingTree.name,
+                    date: selectedDate,
+                    previous: prev,
+                    actionLabel: `clear ${editingTree.name}`,
+                  });
                   setEditingTree(null);
                 }}
               >

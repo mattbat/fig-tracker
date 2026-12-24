@@ -76,7 +76,7 @@ function drawParchmentFrame(ctx: CanvasRenderingContext2D, kicker: string, title
   // Footer
   ctx.fillStyle = 'rgba(63, 31, 58, 0.55)';
   ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  ctx.fillText('FIG TRACKER  ·  ORCHARD HARVEST JOURNAL', W / 2, H - 84);
+  ctx.fillText('FIG TRACKER', W / 2, H - 84);
 }
 
 async function drawArtBadge(ctx: CanvasRenderingContext2D, art: FigArtType, cx: number, cy: number, size: number) {

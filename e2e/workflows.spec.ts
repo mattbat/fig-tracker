@@ -35,19 +35,21 @@ test('full orchard workflow: add trees, log figs, view stats, share card, and ba
   await expect(page.getByText('Tree History & Care Log')).toBeVisible();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
 
-  // Check Stats charts, Daily by Tree, full-screen chart lightbox, and Past Records page
+  // Check Stats charts, By Tree mode, full-screen chart lightbox with Share button, and Past Records page
   await page.getByRole('button', { name: /Stats/ }).click();
   await expect(page.getByRole('heading', { name: 'Harvest Analytics' })).toBeVisible();
-  await page.getByRole('radio', { name: 'Daily by Tree' }).click();
+  await page.getByRole('radio', { name: 'Daily' }).click();
+  await page.getByRole('radiogroup', { name: 'Timeline breakdown' }).getByRole('radio', { name: 'By Tree' }).click();
   await expect(page.getByRole('img', { name: 'Daily harvest stacked by tree' })).toBeVisible();
   await page.getByRole('button', { name: 'Open Orchard Yield Timeline full screen' }).click();
   await expect(page.getByRole('dialog', { name: 'Daily Harvest by Tree' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: /Past Records/ }).click();
   await expect(page.getByRole('heading', { name: /Past Records & Milestones/ })).toBeVisible();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByText('Top Producers')).toBeVisible();
-  await expect(page.getByText('Variety Ripening Windows')).toBeVisible();
+  await expect(page.getByText('Ripening Windows')).toBeVisible();
 
   // Check Settings & Backup
   await page.getByRole('button', { name: /Settings/ }).click();

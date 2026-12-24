@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { containScroll, lockBodyScroll } from '../viewport';
 import { Segmented } from './ui';
 
@@ -10,6 +10,7 @@ export function ChartLightbox({
   fitMode,
   onFitModeChange,
   showFitToggle = true,
+  onShare,
   onClose,
   children,
 }: {
@@ -18,10 +19,13 @@ export function ChartLightbox({
   fitMode: ChartFitMode;
   onFitModeChange: (mode: ChartFitMode) => void;
   showFitToggle?: boolean;
+  onShare?: (container: HTMLElement | null) => Promise<string | void>;
   onClose: () => void;
   children: ReactNode;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
+  const [sharing, setSharing] = useState(false);
+  const [shareNote, setShareNote] = useState('');
 
   useEffect(() => {
     const unlock = lockBodyScroll();
@@ -36,6 +40,20 @@ export function ChartLightbox({
       window.removeEventListener('keydown', onKey);
     };
   }, [onClose]);
+
+  const handleShare = async () => {
+    if (!onShare || sharing) return;
+    setSharing(true);
+    setShareNote('');
+    try {
+      const msg = await onShare(bodyRef.current);
+      if (msg) setShareNote(msg);
+    } catch (e) {
+      setShareNote(e instanceof Error ? e.message : 'Could not export chart.');
+    } finally {
+      setSharing(false);
+    }
+  };
 
   return (
     <div className="fullscreen-modal" role="dialog" aria-modal="true" aria-label={title}>
@@ -60,12 +78,22 @@ export function ChartLightbox({
               ]}
             />
           )}
+          {onShare && (
+            <button type="button" className="btn btn-sm btn-olive" disabled={sharing} onClick={() => void handleShare()}>
+              {sharing ? 'Exporting…' : 'Share'}
+            </button>
+          )}
           <button type="button" className="btn btn-sm btn-secondary" onClick={onClose}>
             Close
           </button>
         </div>
       </div>
       <div ref={bodyRef} className="fullscreen-body">
+        {shareNote && (
+          <p className="callout" role="status" style={{ margin: 0 }}>
+            {shareNote}
+          </p>
+        )}
         {children}
       </div>
     </div>
