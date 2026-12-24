@@ -224,8 +224,8 @@ export function TreeDetailScreen({
           {chartMode !== 'yearly' && stats.activeYears.length > 1 && (
             <div style={{ marginBottom: 10 }} onClick={(e) => e.stopPropagation()}>
               <select
-                className="select"
-                style={{ maxWidth: 160, padding: '6px 10px' }}
+                className="select select-sm"
+                style={{ maxWidth: 160 }}
                 aria-label="Filter tree chart year"
                 value={selectedYear}
                 onChange={(e) => setSelectedYear(e.target.value === 'all' ? 'all' : Number(e.target.value))}
@@ -278,8 +278,7 @@ export function TreeDetailScreen({
                     </strong>
                     <button
                       type="button"
-                      className="btn-ghost"
-                      style={{ fontSize: '0.76rem', color: 'var(--muted)' }}
+                      className="btn-ghost btn-ghost-muted"
                       aria-label={`Delete ${meta.label} event`}
                       onClick={() => void deleteTreeEvent(ev.id)}
                     >

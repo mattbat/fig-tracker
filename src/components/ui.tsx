@@ -5,7 +5,7 @@ import type { FigArtType, Placement } from '../engine/types';
 import { containScroll, lockBodyScroll } from '../viewport';
 import { TabIcon } from './TabIcons';
 
-export type TabId = 'harvest' | 'orchard' | 'stats' | 'settings';
+export type TabId = 'harvest' | 'orchard' | 'cuttings' | 'stats' | 'settings';
 
 export function TopBar({
   title,
@@ -18,21 +18,20 @@ export function TopBar({
   back?: () => void;
   action?: ReactNode;
 }) {
+  const hasBoth = Boolean(back && action);
   return (
-    <header className="topbar">
-      <div className="topbar-left">
-        {back ? (
-          <button type="button" className="icon-btn back-btn" aria-label="Back" onClick={back}>
-            ‹ Back
-          </button>
-        ) : null}
-        <div className="topbar-titles">
-          <h1 className="topbar-title">
-            {title}
-            {BETA && <span className="beta-pill">Beta</span>}
-          </h1>
-          {subtitle && <p className="topbar-sub">{subtitle}</p>}
-        </div>
+    <header className={hasBoth ? 'topbar topbar-has-both' : 'topbar'}>
+      {back ? (
+        <button type="button" className="icon-btn back-btn" aria-label="Back" onClick={back}>
+          ‹ Back
+        </button>
+      ) : null}
+      <div className="topbar-titles">
+        <h1 className="topbar-title">
+          {title}
+          {BETA && <span className="beta-pill">Beta</span>}
+        </h1>
+        {subtitle && <p className="topbar-sub">{subtitle}</p>}
       </div>
       {action && <div className="topbar-action">{action}</div>}
     </header>
@@ -42,6 +41,7 @@ export function TopBar({
 const TABS: { id: TabId; label: string }[] = [
   { id: 'harvest', label: 'Harvest' },
   { id: 'orchard', label: 'Orchard' },
+  { id: 'cuttings', label: 'Cuttings' },
   { id: 'stats', label: 'Stats' },
   { id: 'settings', label: 'Settings' },
 ];

@@ -8,7 +8,7 @@ import {
   rankByTree,
   totalCount,
 } from '../engine/analytics';
-import { computeCuttingsGeoStats, US_STATES } from '../engine/cuttingsGeo';
+import { computeCuttingsGeoStats } from '../engine/cuttingsGeo';
 import { formatDisplayDate, MONTH_SHORT } from '../engine/dates';
 import type { DailyWeather, EnrichedHarvest, FigArtType, GardenLocation, Tree, TreeEvent } from '../engine/types';
 import { describeWeatherCode } from './weather';
@@ -82,8 +82,33 @@ function drawParchmentFrame(ctx: CanvasRenderingContext2D, kicker: string, title
   ctx.fillText('FIG TRACKER', W / 2, H - 84);
 }
 
-async function drawArtBadge(ctx: CanvasRenderingContext2D, art: FigArtType, cx: number, cy: number, size: number) {
-  const img = await loadImage(figArtUrl(art));
+const CUTTING_EMBLEM_SVG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 120 120" fill="none">
+    <rect width="120" height="120" fill="#F8F1E3"/>
+    <circle cx="60" cy="60" r="46" fill="#EFE4CF"/>
+    <circle cx="60" cy="60" r="46" stroke="#C9884B" stroke-opacity="0.35" stroke-width="2"/>
+    <!-- Sprouting olive fig leaf from upper node -->
+    <path d="M64 46 C72 30, 89 27, 94 36 C97 44, 86 55, 68 54 Z" fill="#5D703E" stroke="#3D4D24" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M66 51 C74 44, 82 39, 89 37" stroke="#E7EEDB" stroke-width="2" stroke-linecap="round"/>
+    <!-- Smaller tender shoot leaf on left -->
+    <path d="M47 64 C33 56, 26 46, 33 40 C40 35, 51 44, 52 59 Z" fill="#748B4E" stroke="#3D4D24" stroke-width="2.3" stroke-linejoin="round"/>
+    <path d="M49 60 C43 53, 39 48, 35 44" stroke="#E7EEDB" stroke-width="1.8" stroke-linecap="round"/>
+    <!-- Angled woody fig cutting stick -->
+    <path d="M36 96 L65 28 L77 35 L47 101 Z" fill="#B87039" stroke="#3F1F3A" stroke-width="3" stroke-linejoin="round"/>
+    <!-- 45-degree fresh pruning bevel at top -->
+    <ellipse cx="71" cy="31.5" rx="7.2" ry="3.2" transform="rotate(30 71 31.5)" fill="#F3E6CF" stroke="#3F1F3A" stroke-width="2.4"/>
+    <!-- Characteristic fig leaf-scar nodes along the cutting -->
+    <path d="M55 51 L67 57" stroke="#3F1F3A" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M46 72 L58 78" stroke="#3F1F3A" stroke-width="2.6" stroke-linecap="round"/>
+    <circle cx="66" cy="52" r="2.6" fill="#5D703E" stroke="#3F1F3A" stroke-width="1.6"/>
+    <circle cx="46" cy="69" r="2.6" fill="#5D703E" stroke="#3F1F3A" stroke-width="1.6"/>
+    <!-- Gentle rooting whiskers at base -->
+    <path d="M38 99 C33 103, 31 106, 28 107 M42 101 C41 106, 42 109, 45 111 M46 100 C51 103, 55 104, 59 103" stroke="#7C4218" stroke-width="2.2" stroke-linecap="round"/>
+  </svg>`,
+)}`;
+
+async function drawImageBadge(ctx: CanvasRenderingContext2D, src: string, cx: number, cy: number, size: number) {
+  const img = await loadImage(src);
   ctx.save();
   drawRoundedRect(ctx, cx - size / 2, cy - size / 2, size, size, 32);
   ctx.fillStyle = '#F8F1E3';
@@ -97,6 +122,10 @@ async function drawArtBadge(ctx: CanvasRenderingContext2D, art: FigArtType, cx: 
   ctx.strokeStyle = 'rgba(63, 31, 58, 0.18)';
   ctx.lineWidth = 3;
   ctx.stroke();
+}
+
+async function drawArtBadge(ctx: CanvasRenderingContext2D, art: FigArtType, cx: number, cy: number, size: number) {
+  await drawImageBadge(ctx, figArtUrl(art), cx, cy, size);
 }
 
 function drawStatPill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, label: string, value: string) {
@@ -340,110 +369,169 @@ export async function renderShareCardPng(
     }
     filename = `fig-tree-${tree.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
   } else {
-    // Cuttings Network / States Covered Card with stylized 50-state tile cartogram
+    // Cuttings Exchange Summary Card (focuses on cuttings shared, top varieties, and reach)
     const ledger = buildCuttingsLedger(trees, events, location);
     const stats = computeCuttingsGeoStats(ledger, location);
-    const stateMap = new Map(stats.statesCovered.map((s) => [s.code, s]));
+
+    const varietyMap = new Map<string, { variety: string; given: number; received: number; total: number }>();
+    const uniquePeople = new Set<string>();
+    for (const rec of ledger) {
+      const qty = Math.max(1, rec.quantity || 1);
+      const person = rec.person.trim();
+      if (person && person.toLowerCase() !== 'unknown') uniquePeople.add(person);
+      let bucket = varietyMap.get(rec.variety);
+      if (!bucket) {
+        bucket = { variety: rec.variety, given: 0, received: 0, total: 0 };
+        varietyMap.set(rec.variety, bucket);
+      }
+      if (rec.direction === 'given') bucket.given += qty;
+      else bucket.received += qty;
+      bucket.total += qty;
+    }
+    const topVarieties = [...varietyMap.values()].sort(
+      (a, b) => b.total - a.total || a.variety.localeCompare(b.variety),
+    );
+
+    const subtitleParts = [
+      `${stats.totalExchanges} Exchange${stats.totalExchanges === 1 ? '' : 's'}`,
+      `${topVarieties.length} Variet${topVarieties.length === 1 ? 'y' : 'ies'}`,
+    ];
+    if (stats.usStatesCoveredCount > 0) {
+      subtitleParts.push(`${stats.usStatesCoveredCount} State${stats.usStatesCoveredCount === 1 ? '' : 's'}`);
+    }
 
     drawParchmentFrame(
       ctx,
-      'Fig Cuttings Network',
-      `${stats.usStatesCoveredCount} / 50 States`,
-      `${stats.totalCuttingsQuantity} Cutting${stats.totalCuttingsQuantity === 1 ? '' : 's'} Shared Across ${stats.totalExchanges} Exchange${stats.totalExchanges === 1 ? '' : 's'}`,
+      'Fig Cuttings Exchange',
+      `${stats.totalCuttingsQuantity} Cutting${stats.totalCuttingsQuantity === 1 ? '' : 's'} Shared`,
+      subtitleParts.join('  ·  '),
     );
 
-    // Stylized 50-state tile cartogram box
-    const mapX = 96;
-    const mapY = 294;
-    const mapW = W - 192;
-    const mapH = 588;
-    drawRoundedRect(ctx, mapX, mapY, mapW, mapH, 28);
+    // Botanical fig cutting emblem
+    await drawImageBadge(ctx, CUTTING_EMBLEM_SVG, W / 2, 408, 216);
+
+    // 3 Stat pills
+    const farthest = Math.max(
+      stats.farthestGiven?.distanceMiles ?? 0,
+      stats.farthestReceived?.distanceMiles ?? 0,
+    );
+    const pillY = 548;
+    drawStatPill(ctx, 100, pillY, 276, 128, 'Given Away', stats.givenQuantity.toLocaleString());
+    drawStatPill(ctx, 402, pillY, 276, 128, 'Received', stats.receivedQuantity.toLocaleString());
+    if (farthest > 0) {
+      drawStatPill(ctx, 704, pillY, 276, 128, 'Farthest Reach', `${farthest.toLocaleString()} mi`);
+    } else if (stats.usStatesCoveredCount > 0) {
+      drawStatPill(ctx, 704, pillY, 276, 128, 'States Reached', String(stats.usStatesCoveredCount));
+    } else {
+      drawStatPill(ctx, 704, pillY, 276, 128, 'Growers', String(uniquePeople.size || stats.totalExchanges));
+    }
+
+    // Top Varieties Shared breakdown card
+    const boxX = 100;
+    const boxY = 706;
+    const boxW = W - 200;
+    const boxH = 368;
+    drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 26);
     ctx.fillStyle = 'rgba(255, 253, 248, 0.9)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(63, 31, 58, 0.14)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    const cols = 11;
-    const tileStep = Math.floor((mapW - 64) / cols);
-    const tileSize = tileStep - 8;
-    const startX = mapX + Math.round((mapW - cols * tileStep + 8) / 2);
-    const startY = mapY + 34;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#9C5E31';
+    ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('VARIETIES SHARED', boxX + 38, boxY + 46);
 
-    for (const st of US_STATES) {
-      const info = stateMap.get(st.code);
-      const tx = startX + st.col * tileStep;
-      const ty = startY + st.row * tileStep;
-      let fill = '#ECE2CE';
-      let ink = '#8B796A';
-      if (info) {
-        if (info.given > 0 && info.received > 0) {
-          fill = '#3F1F3A';
-          ink = '#FDF9F0';
-        } else if (info.given > 0) {
-          fill = '#C9884B';
-          ink = '#FDF9F0';
-        } else {
-          fill = '#5D703E';
-          ink = '#FDF9F0';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#6C5B4F';
+    ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('CUTTINGS', boxX + boxW - 38, boxY + 46);
+
+    if (topVarieties.length === 0) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#6C5B4F';
+      ctx.font = 'italic 26px Georgia, serif';
+      ctx.fillText('Log cuttings to highlight your shared varieties', W / 2, boxY + boxH / 2 + 12);
+    } else {
+      const hasMore = topVarieties.length > 5;
+      const rows = topVarieties.slice(0, 5);
+      const rowStartY = hasMore ? boxY + 94 : boxY + 102;
+      const rowStep = hasMore ? 50 : 55;
+
+      rows.forEach((v, idx) => {
+        const ry = rowStartY + idx * rowStep;
+        const nameText = v.variety.length > 26 ? `${v.variety.slice(0, 25)}…` : v.variety;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#3F1F3A';
+        ctx.font = '600 27px Georgia, serif';
+        ctx.fillText(nameText, boxX + 38, ry);
+
+        const splitText =
+          v.given > 0 && v.received > 0
+            ? `${v.given} given · ${v.received} rec’d`
+            : v.given > 0
+              ? `${v.given} given`
+              : `${v.received} received`;
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#6C5B4F';
+        ctx.font = '600 20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillText(splitText, boxX + boxW - 108, ry - 1);
+
+        ctx.fillStyle = v.given > 0 && v.received > 0 ? '#3F1F3A' : v.given > 0 ? '#B87039' : '#5D703E';
+        ctx.font = '700 29px Georgia, serif';
+        ctx.fillText(String(v.total), boxX + boxW - 38, ry);
+
+        if (idx < rows.length - 1) {
+          ctx.strokeStyle = 'rgba(63, 31, 58, 0.08)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(boxX + 38, ry + 16);
+          ctx.lineTo(boxX + boxW - 38, ry + 16);
+          ctx.stroke();
         }
+      });
+
+      if (hasMore) {
+        const extra = topVarieties.length - 5;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#6C5B4F';
+        ctx.font = 'italic 22px Georgia, serif';
+        ctx.fillText(`+ ${extra} more variet${extra === 1 ? 'y' : 'ies'}`, W / 2, boxY + boxH - 20);
       }
-      drawRoundedRect(ctx, tx, ty, tileSize, tileSize, 10);
-      ctx.fillStyle = fill;
-      ctx.fill();
-
-      ctx.textAlign = 'center';
-      ctx.fillStyle = ink;
-      ctx.font = info ? '700 22px -apple-system, sans-serif' : '600 20px -apple-system, sans-serif';
-      ctx.fillText(st.code, tx + tileSize / 2, ty + tileSize / 2 + 8);
     }
 
-    // Legend inside cartogram card
-    const legendY = mapY + mapH - 28;
-    const legendItems = [
-      { label: 'Given Away', color: '#C9884B', x: mapX + 160 },
-      { label: 'Received', color: '#5D703E', x: mapX + 410 },
-      { label: 'Both', color: '#3F1F3A', x: mapX + 640 },
-    ];
-    for (const item of legendItems) {
-      drawRoundedRect(ctx, item.x, legendY - 16, 20, 20, 5);
-      ctx.fillStyle = item.color;
-      ctx.fill();
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#4E3F37';
-      ctx.font = '600 21px -apple-system, sans-serif';
-      ctx.fillText(item.label, item.x + 28, legendY);
-    }
-
-    // Stat pills
-    const farthest = Math.max(
-      stats.farthestGiven?.distanceMiles ?? 0,
-      stats.farthestReceived?.distanceMiles ?? 0,
-    );
-    const pillY = 918;
-    drawStatPill(ctx, 100, pillY, 276, 132, 'Given Away', String(stats.givenQuantity));
-    drawStatPill(ctx, 402, pillY, 276, 132, 'Received', String(stats.receivedQuantity));
-    drawStatPill(ctx, 704, pillY, 276, 132, 'Farthest Reach', farthest > 0 ? `${farthest.toLocaleString()} mi` : '—');
-
-    // Top states summary
+    // Compact community / reach highlight strip
+    let reachLine = '';
     if (stats.statesCovered.length > 0) {
-      const topStates = stats.statesCovered
-        .slice(0, 6)
-        .map((s) => `${s.code} (${s.total})`)
-        .join('  ·  ');
+      const shownStates = stats.statesCovered.slice(0, 6).map((s) => s.code);
+      const stateSuffix = stats.statesCovered.length > 6 ? ` +${stats.statesCovered.length - 6} more` : '';
+      const statesText = `${shownStates.join(', ')}${stateSuffix}`;
+      reachLine =
+        stats.totalMiles > 0
+          ? `Reached ${statesText}  ·  ${stats.totalMiles.toLocaleString()} total mi`
+          : `States reached: ${statesText}`;
+    } else if (uniquePeople.size > 0) {
+      reachLine = `Exchanged with ${uniquePeople.size} fellow fig grower${uniquePeople.size === 1 ? '' : 's'}`;
+    }
+
+    if (reachLine) {
+      drawRoundedRect(ctx, 100, 1098, W - 200, 68, 20);
+      ctx.fillStyle = 'rgba(93, 112, 62, 0.13)';
+      ctx.fill();
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#3F1F3A';
-      ctx.font = '600 26px Georgia, serif';
-      ctx.fillText(topStates, W / 2, 1118);
+      ctx.fillStyle = '#3D4D24';
+      ctx.font = '600 24px Georgia, serif';
+      ctx.fillText(reachLine, W / 2, 1141);
     }
 
     if (caption?.trim()) {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#6C5B4F';
       ctx.font = 'italic 26px Georgia, serif';
-      ctx.fillText(`“${caption.trim().slice(0, 64)}”`, W / 2, 1184);
+      ctx.fillText(`“${caption.trim().slice(0, 64)}”`, W / 2, 1216);
     }
-    filename = 'fig-cuttings-states-card.png';
+    filename = 'fig-cuttings-card.png';
   }
 
   const dataUrl = canvas.toDataURL('image/png');

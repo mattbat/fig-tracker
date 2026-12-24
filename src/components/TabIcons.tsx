@@ -70,6 +70,41 @@ export function TabIcon({ id, active }: { id: TabId; active: boolean }) {
     );
   }
 
+  if (id === 'cuttings') {
+    // Stylized woody fig tree cutting stick with angled pruning cut, leaf-scar nodes, and sprouting leaf
+    return (
+      <svg className="tab-svg" viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true">
+        {/* Sprouting tender fig leaf from upper node */}
+        <path
+          d="M13.6 10.6c1.5-3 4.8-3.4 6-1.8.6 1.6-1.5 3.7-5.4 3.2Z"
+          fill={active ? '#5D703E' : fillSoft}
+          stroke={active ? '#3D4D24' : stroke}
+          strokeWidth="1.55"
+          strokeLinejoin="round"
+        />
+        {/* Woody fig cutting stick with 45-degree top pruning cut */}
+        <path
+          d="M5.4 18.8 13.4 5.2l3.4 1.9-8 13.5Z"
+          fill={active ? '#C9884B' : 'none'}
+          stroke={stroke}
+          strokeWidth="1.65"
+          strokeLinejoin="round"
+        />
+        {/* Pale pith highlight on top angled cut when active */}
+        {active && <path d="M13.9 6.1 16.2 7.4" stroke="#F8F1E3" strokeWidth="1.3" strokeLinecap="round" />}
+        {/* Characteristic fig node / leaf-scar rings along the stick */}
+        <path
+          d="M10.7 10.1 13.7 11.8M8.1 14.5 11.1 16.2"
+          stroke={stroke}
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+        {/* Dormant bud at lower node */}
+        <circle cx="8" cy="13.7" r="1.15" fill={active ? '#5D703E' : stroke} />
+      </svg>
+    );
+  }
+
   if (id === 'stats') {
     // Stylized orchard harvest bar chart with rising botanical trend curve
     return (

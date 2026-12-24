@@ -62,7 +62,7 @@ export function ShareCardSheet({
       : kind.type === 'season'
         ? 'Share Season Summary Card'
         : kind.type === 'cuttings'
-          ? 'Share Cuttings Map Card'
+          ? 'Share Cuttings Card'
           : 'Share Tree Spotlight Card';
 
   return (

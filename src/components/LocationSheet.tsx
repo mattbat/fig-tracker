@@ -124,7 +124,7 @@ export function LocationSheet({
           />
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="btn btn-secondary"
             disabled={busy !== null || !query.trim()}
             onClick={() => void run('search', async () => setResults(await searchPlaces(query)))}
           >
@@ -139,8 +139,7 @@ export function LocationSheet({
               <button
                 key={`${r.latitude},${r.longitude},${i}`}
                 type="button"
-                className="btn btn-secondary btn-wide"
-                style={{ justifyContent: 'space-between', textAlign: 'left' }}
+                className="btn btn-secondary choice-btn"
                 disabled={busy !== null}
                 onClick={() => void run('save', () => persist({ ...r, name: name.trim() || r.name }, 'search'))}
               >

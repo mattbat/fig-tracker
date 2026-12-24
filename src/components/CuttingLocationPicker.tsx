@@ -70,8 +70,7 @@ export function CuttingLocationPicker({
         {value && (
           <button
             type="button"
-            className="btn-ghost"
-            style={{ padding: '2px 6px', fontSize: '0.78rem', color: 'var(--muted)' }}
+            className="btn-ghost btn-ghost-muted"
             onClick={() => onChange(undefined)}
           >
             Clear
@@ -126,7 +125,7 @@ export function CuttingLocationPicker({
         />
         <button
           type="button"
-          className="btn btn-sm btn-secondary"
+          className="btn btn-secondary"
           disabled={busy || !query.trim()}
           onClick={() => void handleSearch()}
         >
@@ -147,8 +146,7 @@ export function CuttingLocationPicker({
               <button
                 key={`${r.latitude},${r.longitude},${i}`}
                 type="button"
-                className="btn btn-secondary btn-wide"
-                style={{ justifyContent: 'space-between', textAlign: 'left', minHeight: 38, padding: '7px 10px' }}
+                className="btn btn-secondary choice-btn"
                 onClick={() => selectLocation(r)}
               >
                 <span style={{ fontSize: '0.84rem', overflow: 'hidden', textOverflow: 'ellipsis' }}>

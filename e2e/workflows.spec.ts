@@ -28,15 +28,27 @@ test('full orchard workflow: add trees, log figs, view stats, share card, and ba
   await expect(page.getByAltText('Shareable harvest card preview')).toBeVisible();
   await page.getByRole('button', { name: 'Done' }).click();
 
-  // Check Orchard, Cuttings Map, & Tree Detail
+  // Check Orchard, Cuttings tab (right of Orchard), & Tree Detail
   await page.getByRole('button', { name: /Orchard/ }).click();
   await expect(page.getByText('Celeste')).toBeVisible();
-  await page.getByRole('button', { name: 'Cuttings' }).click();
-  await expect(page.getByRole('heading', { name: 'Cuttings Map' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cuttings', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Cuttings', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);
   await expect(page.getByText('0 / 50', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  const cuttingsFits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  expect(cuttingsFits).toBe(true);
+  await page.getByRole('button', { name: 'Orchard', exact: true }).click();
   await page.getByText('Celeste').click();
   await expect(page.getByText('Tree History & Care Log')).toBeVisible();
+  // Verify Back button and TopBar action buttons have consistent single-line height
+  const topbarHeightsConsistent = await page.evaluate(() => {
+    const back = document.querySelector('.back-btn');
+    const actions = [...document.querySelectorAll('.topbar-action .btn')];
+    if (!back || actions.length === 0) return false;
+    const backH = Math.round(back.getBoundingClientRect().height);
+    return backH <= 40 && actions.every((btn) => Math.abs(Math.round(btn.getBoundingClientRect().height) - backH) <= 1);
+  });
+  expect(topbarHeightsConsistent).toBe(true);
   await page.getByRole('button', { name: 'Back', exact: true }).click();
 
   // Check Stats charts, By Tree mode, full-screen chart lightbox with Share button, and Past Records page

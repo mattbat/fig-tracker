@@ -36,8 +36,11 @@ function mockCanvas() {
     }
   }
   globalThis.Image = FakeImage as unknown as typeof Image;
-  return () => {
-    globalThis.Image = OrigImage;
+  return {
+    ctx,
+    restore: () => {
+      globalThis.Image = OrigImage;
+    },
   };
 }
 
@@ -111,7 +114,7 @@ describe('renderShareCardPng', () => {
   ]);
 
   it('renders Daily Haul, Season Summary, and Single-Tree Spotlight PNG cards', async () => {
-    const restoreImg = mockCanvas();
+    const { ctx, restore } = mockCanvas();
     try {
       const daily = await renderShareCardPng(
         { type: 'daily', date: '2025-07-15' },
@@ -132,6 +135,7 @@ describe('renderShareCardPng', () => {
       );
       expect(spotlight.filename).toBe('fig-tree-celeste.png');
 
+      ctx.fillText.mockClear();
       const cuttings = await renderShareCardPng(
         { type: 'cuttings' },
         {
@@ -162,9 +166,40 @@ describe('renderShareCardPng', () => {
           caption: 'Sharing figs nationwide!',
         },
       );
-      expect(cuttings.filename).toBe('fig-cuttings-states-card.png');
+      expect(cuttings.filename).toBe('fig-cuttings-card.png');
+      const drawnText = ctx.fillText.mock.calls.map((c) => String(c[0]));
+      expect(drawnText).toContain('4 Cuttings Shared');
+      expect(drawnText).toContain('VARIETIES SHARED');
+      expect(drawnText).toContain('Celeste');
+      expect(drawnText.some((t) => t.includes('/ 50 States'))).toBe(false);
+
+      // Also verify cuttings card renders cleanly without home location / mapped states
+      ctx.fillText.mockClear();
+      const unmapped = await renderShareCardPng(
+        { type: 'cuttings' },
+        {
+          trees,
+          enriched,
+          events: [
+            {
+              id: 'ev2',
+              treeId: 't2',
+              date: '2025-03-02',
+              type: 'cutting-given',
+              person: 'Morgan',
+              quantity: 2,
+              createdAt: '2025-03-02T00:00:00Z',
+            },
+          ],
+          weatherByDate,
+        },
+      );
+      expect(unmapped.filename).toBe('fig-cuttings-card.png');
+      const unmappedText = ctx.fillText.mock.calls.map((c) => String(c[0]));
+      expect(unmappedText).toContain('3 Cuttings Shared');
+      expect(unmappedText.some((t) => t.includes('fellow fig grower'))).toBe(true);
     } finally {
-      restoreImg();
+      restore();
     }
   });
 });

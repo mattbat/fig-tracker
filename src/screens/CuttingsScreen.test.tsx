@@ -25,7 +25,6 @@ function CuttingsHarness() {
   return (
     <CuttingsScreen
       data={data}
-      onBack={vi.fn()}
       onOpenTree={vi.fn()}
       onShareTreeCard={vi.fn()}
       onShareCuttingsCard={vi.fn()}
