@@ -10,6 +10,7 @@ describe('Fig Tracker App workflows', () => {
     localStorage.clear();
     localStorage.setItem('fig-tracker.installHintDismissed', '1');
     localStorage.setItem('fig-tracker.lastBackupAt', String(Date.now()));
+    localStorage.setItem('fig-tracker.seenVersion', __APP_VERSION__);
     await Promise.all([
       db.trees.clear(),
       db.harvests.clear(),

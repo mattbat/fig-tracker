@@ -1,3 +1,16 @@
 # Changelog
 
 All notable changes to Fig Tracker are recorded here.
+
+## 0.1.0 (2026-12-24)
+
+### New
+
+- Initial Fig Tracker MVP: Garden Walk daily harvest logging with custom walk order and undo, Orchard profiles with tree history and cuttings ledger, interactive charts with heatmaps, ripening windows and automatic Open-Meteo daily weather sync, Rustic Gouache fig artwork, shareable PNG harvest cards, and plain-text JSON backup/restore.
+
+### Improved
+
+- Added multi-level per-day undo showing the exact last action, drag-and-drop Walk Order reordering, By Tree breakdown across all orchard charts (Monthly, Daily, Cumulative, and Ripening Windows), PNG chart export & sharing for every chart, month and weekday labels on the Harvest Heatmap, icon-only full-screen buttons, and a cleaner Fig Tracker footer on share cards.
+- Polished mobile app feel: disabled pinch-to-zoom, locked background scroll behind sheets, fixed Add Tree horizontal overflow, replaced header Done on forms with Cancel/Save buttons, removed duplicate bottom Undo banner, added Daily by Tree stacked bar chart, added full-screen landscape-ready chart viewer with Fit/Wide toggle and tap-a-bar details, moved full milestone & record logs to a dedicated Past Records page, and stacked top 3 trees vertically on Season Share Cards.
+- Replaced emoji tab bar icons with custom flat botanical SVG icons (figs, fig tree, orchard chart, and minimalist sliders), redesigned Settings Backup & Import button layout, redesigned the update banner with Later on the left and Update on the right, and added iOS visualViewport keyboard handling so Notes fields stay visible above the on-screen keyboard.
+- Refined the update banner into a sleek single-line bar with proper iOS safe-area spacing and side-by-side Update and Later buttons.
