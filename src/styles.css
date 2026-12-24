@@ -1188,13 +1188,41 @@ input[type='date'].input {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  background: var(--plum);
+  gap: 10px;
+  background: linear-gradient(135deg, #43223e 0%, #572b4e 100%);
   color: #fdf9f0;
-  border-radius: 12px;
-  padding: 10px 14px;
-  margin-bottom: 12px;
+  border: 1px solid rgba(253, 249, 240, 0.14);
+  border-radius: 14px;
+  padding: 9px 12px 9px 14px;
+  margin: calc(env(safe-area-inset-top, 0px) + 8px) 0 6px;
   font-size: 0.86rem;
+  box-shadow: var(--shadow);
+}
+
+.update-banner-text {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.update-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.update-banner-dismiss {
+  border: 1px solid rgba(253, 249, 240, 0.28);
+  background: rgba(253, 249, 240, 0.1);
+  color: #fdf9f0;
+  font-weight: 600;
+  font-size: 0.82rem;
+  padding: 6px 11px;
+  min-height: 34px;
+  border-radius: 10px;
+  white-space: nowrap;
 }
 
 .toast {
