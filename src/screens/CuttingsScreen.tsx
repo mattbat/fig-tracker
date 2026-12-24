@@ -72,7 +72,6 @@ export function CuttingsScreen({
     <div>
       <TopBar
         title="Cuttings"
-        subtitle={`${overallStats.totalCuttingsQuantity} cutting${overallStats.totalCuttingsQuantity === 1 ? '' : 's'} · ${overallStats.totalExchanges} exchange${overallStats.totalExchanges === 1 ? '' : 's'}`}
         action={
           <>
             {allRecords.length > 0 && (
