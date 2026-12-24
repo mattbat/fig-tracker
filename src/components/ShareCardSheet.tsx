@@ -28,6 +28,8 @@ export function ShareCardSheet({
     void renderShareCardPng(resolvedKind, {
       trees: data.trees,
       enriched: data.enriched,
+      events: data.events,
+      location: data.location,
       weatherByDate: data.weatherByDate,
       caption,
     })
@@ -44,7 +46,7 @@ export function ShareCardSheet({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, caption, credit, data.trees, data.enriched, data.weatherByDate]);
+  }, [kind, caption, credit, data.trees, data.enriched, data.events, data.location, data.weatherByDate]);
 
   const handleShare = async () => {
     if (!cardBlob) return;
@@ -59,7 +61,9 @@ export function ShareCardSheet({
       ? 'Share Daily Harvest Card'
       : kind.type === 'season'
         ? 'Share Season Summary Card'
-        : 'Share Tree Spotlight Card';
+        : kind.type === 'cuttings'
+          ? 'Share Cuttings Map Card'
+          : 'Share Tree Spotlight Card';
 
   return (
     <Sheet title={title} onClose={onClose}>

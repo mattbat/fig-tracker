@@ -2,18 +2,29 @@ import { useState } from 'react';
 import { addTreeEvent } from '../data/repo';
 import { todayIso } from '../engine/dates';
 import { EVENT_META } from '../engine/eventMeta';
-import type { Tree, TreeEventType } from '../engine/types';
+import type { CuttingLocation, GardenLocation, Tree, TreeEventType } from '../engine/types';
+import { CuttingLocationPicker } from './CuttingLocationPicker';
 import { Sheet } from './ui';
 
 const EVENT_TYPES = Object.keys(EVENT_META) as TreeEventType[];
 
-export function EventSheet({ tree, onClose }: { tree: Tree; onClose: () => void }) {
+export function EventSheet({
+  tree,
+  homeLocation,
+  onClose,
+}: {
+  tree: Tree;
+  homeLocation?: GardenLocation | null;
+  onClose: () => void;
+}) {
   const [date, setDate] = useState(todayIso());
   const [type, setType] = useState<TreeEventType>('fertilized');
   const [person, setPerson] = useState('');
+  const [quantity, setQuantity] = useState('1');
+  const [location, setLocation] = useState<CuttingLocation | undefined>(undefined);
   const [notes, setNotes] = useState('');
 
-  const needsPerson = type === 'cutting-given' || type === 'cutting-received';
+  const isCutting = type === 'cutting-given' || type === 'cutting-received';
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -21,7 +32,9 @@ export function EventSheet({ tree, onClose }: { tree: Tree; onClose: () => void 
       treeId: tree.id,
       date,
       type,
-      ...(needsPerson && person.trim() ? { person: person.trim() } : {}),
+      ...(isCutting && person.trim() ? { person: person.trim() } : {}),
+      ...(isCutting ? { quantity: Math.max(1, Math.round(Number(quantity) || 1)) } : {}),
+      ...(isCutting && location ? { location } : {}),
       notes: notes.trim() || undefined,
     });
     onClose();
@@ -57,19 +70,38 @@ export function EventSheet({ tree, onClose }: { tree: Tree; onClose: () => void 
           </p>
         )}
 
-        {needsPerson && (
-          <div className="field">
-            <label className="field-label" htmlFor="ev-person">
-              {type === 'cutting-given' ? 'Given To' : 'Received From'}
-            </label>
-            <input
-              id="ev-person"
-              className="input"
-              placeholder="Friend’s name"
-              value={person}
-              onChange={(e) => setPerson(e.target.value)}
-            />
-          </div>
+        {isCutting && (
+          <>
+            <div className="field-grid">
+              <div className="field">
+                <label className="field-label" htmlFor="ev-person">
+                  {type === 'cutting-given' ? 'Given To' : 'Received From'}
+                </label>
+                <input
+                  id="ev-person"
+                  className="input"
+                  placeholder="Friend’s name"
+                  value={person}
+                  onChange={(e) => setPerson(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label className="field-label" htmlFor="ev-qty">
+                  Quantity (cuttings)
+                </label>
+                <input
+                  id="ev-qty"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  className="input"
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
+                />
+              </div>
+            </div>
+            <CuttingLocationPicker value={location} homeLocation={homeLocation} onChange={setLocation} />
+          </>
         )}
 
         <div className="field">

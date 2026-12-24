@@ -131,6 +131,38 @@ describe('renderShareCardPng', () => {
         { trees, enriched, weatherByDate, caption: 'Thriving!' },
       );
       expect(spotlight.filename).toBe('fig-tree-celeste.png');
+
+      const cuttings = await renderShareCardPng(
+        { type: 'cuttings' },
+        {
+          trees,
+          enriched,
+          events: [
+            {
+              id: 'ev1',
+              treeId: 't1',
+              date: '2025-03-01',
+              type: 'cutting-given',
+              person: 'Alex',
+              quantity: 3,
+              location: { label: 'Austin, TX', city: 'Austin', state: 'TX', latitude: 30.27, longitude: -97.74 },
+              createdAt: '2025-03-01T00:00:00Z',
+            },
+          ],
+          location: {
+            id: 'primary',
+            name: 'Home',
+            latitude: 35.47,
+            longitude: -97.52,
+            timeZone: 'America/Chicago',
+            source: 'coordinates',
+            updatedAt: '2025-01-01T00:00:00Z',
+          },
+          weatherByDate,
+          caption: 'Sharing figs nationwide!',
+        },
+      );
+      expect(cuttings.filename).toBe('fig-cuttings-states-card.png');
     } finally {
       restoreImg();
     }
