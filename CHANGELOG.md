@@ -2,6 +2,12 @@
 
 All notable changes to Fig Tracker are recorded here.
 
+## 0.3.0 (2026-12-25)
+
+### New
+
+- Pin Fig Spots (places where you’ve seen fig trees growing) right on your Orchard Network Map with field notes, search, one-tap Google Maps directions, and full JSON backup/import support.
+
 ## 0.2.1 (2026-12-24)
 
 ### Improved
