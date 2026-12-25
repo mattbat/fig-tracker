@@ -23,6 +23,7 @@ describe('SettingsScreen', () => {
       db.seasonNotes.clear(),
       db.weather.clear(),
       db.locations.clear(),
+      db.figSpots.clear(),
     ]);
   });
 

@@ -1,6 +1,14 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { computeCuttingsGeoStats, curvedArcPoints, haversineMiles, normalizeUsState, US_STATES } from './cuttingsGeo';
+import {
+  computeCuttingsGeoStats,
+  curvedArcPoints,
+  googleMapsUrlForSpot,
+  haversineMiles,
+  normalizeUsState,
+  spotDistanceMiles,
+  US_STATES,
+} from './cuttingsGeo';
 import type { CuttingRecord } from './types';
 
 describe('cuttingsGeo', () => {
@@ -106,6 +114,36 @@ describe('cuttingsGeo', () => {
         (lat1, lon1, lat2, lon2) => {
           expect(haversineMiles(lat1, lon1, lat2, lon2)).toBe(haversineMiles(lat2, lon2, lat1, lon1));
           expect(haversineMiles(lat1, lon1, lat2, lon2)).toBeGreaterThanOrEqual(0);
+        },
+      ),
+    );
+  });
+
+  it('builds safe Google Maps URLs and computes spot distances', () => {
+    const loc = { label: 'Glen Rose, TX', latitude: 32.2305, longitude: -97.7549 };
+    expect(googleMapsUrlForSpot({ location: loc })).toBe(
+      'https://www.google.com/maps/search/?api=1&query=32.2305,-97.7549',
+    );
+    expect(googleMapsUrlForSpot({ location: loc, googleMapsUrl: 'https://maps.app.goo.gl/abc' })).toBe(
+      'https://maps.app.goo.gl/abc',
+    );
+    // Rejects non-http(s) URLs like javascript:
+    expect(googleMapsUrlForSpot({ location: loc, googleMapsUrl: 'javascript:alert(1)' })).toBe(
+      'https://www.google.com/maps/search/?api=1&query=32.2305,-97.7549',
+    );
+
+    expect(spotDistanceMiles({ location: loc }, null)).toBeUndefined();
+    expect(spotDistanceMiles({ location: loc }, { latitude: 32.2305, longitude: -97.7549 })).toBe(0);
+    expect(spotDistanceMiles({ location: loc }, { latitude: 35.4676, longitude: -97.5164 })).toBeGreaterThan(200);
+
+    fc.assert(
+      fc.property(
+        fc.double({ min: -89, max: 89, noNaN: true }),
+        fc.double({ min: -179, max: 179, noNaN: true }),
+        fc.option(fc.string(), { nil: undefined }),
+        (latitude, longitude, googleMapsUrl) => {
+          const url = googleMapsUrlForSpot({ location: { label: 'Spot', latitude, longitude }, googleMapsUrl });
+          expect(url).toMatch(/^https?:\/\//i);
         },
       ),
     );

@@ -3,6 +3,7 @@ import type {
   CuttingLocation,
   DailyWeather,
   FigArtType,
+  FigSpot,
   GardenLocation,
   HarvestEntry,
   LocationSource,
@@ -165,6 +166,23 @@ export function isValidGardenLocation(value: unknown): value is GardenLocation {
     value.longitude <= 180 &&
     isStr(value.timeZone) &&
     LOC_SOURCES.has(value.source as LocationSource) &&
+    isStr(value.updatedAt)
+  );
+}
+
+export function isValidFigSpot(value: unknown): value is FigSpot {
+  if (!isObj(value)) return false;
+  return (
+    isStr(value.id) &&
+    value.id.length > 0 &&
+    isStr(value.name) &&
+    value.name.trim().length > 0 &&
+    isValidCuttingLocation(value.location) &&
+    isOptStr(value.variety) &&
+    isOptDate(value.visitedDate) &&
+    isOptStr(value.notes) &&
+    isOptStr(value.googleMapsUrl) &&
+    isStr(value.createdAt) &&
     isStr(value.updatedAt)
   );
 }

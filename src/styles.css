@@ -1695,3 +1695,20 @@ input[type='date'].input {
   border-color: var(--plum);
   box-shadow: 0 0 0 2px rgba(63, 31, 58, 0.18);
 }
+
+.pill-spot {
+  background: rgba(45, 110, 126, 0.14);
+  color: #1f5360;
+}
+
+.spot-notes {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--card-warm);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  color: var(--ink);
+  white-space: pre-wrap;
+  line-height: 1.4;
+}

@@ -2,7 +2,16 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo } from 'react';
 import { db } from '../data/db';
 import { enrichHarvests } from '../engine/analytics';
-import type { DailyWeather, EnrichedHarvest, GardenLocation, HarvestEntry, SeasonNote, Tree, TreeEvent } from '../engine/types';
+import type {
+  DailyWeather,
+  EnrichedHarvest,
+  FigSpot,
+  GardenLocation,
+  HarvestEntry,
+  SeasonNote,
+  Tree,
+  TreeEvent,
+} from '../engine/types';
 
 export interface OrchardData {
   loaded: boolean;
@@ -15,6 +24,7 @@ export interface OrchardData {
   weather: DailyWeather[];
   weatherByDate: Map<string, DailyWeather>;
   location: GardenLocation | null;
+  figSpots: FigSpot[];
   enriched: EnrichedHarvest[];
 }
 
@@ -23,18 +33,20 @@ const EMPTY_HARVESTS: HarvestEntry[] = [];
 const EMPTY_EVENTS: TreeEvent[] = [];
 const EMPTY_NOTES: SeasonNote[] = [];
 const EMPTY_WEATHER: DailyWeather[] = [];
+const EMPTY_SPOTS: FigSpot[] = [];
 
 export function useOrchardData(): OrchardData {
   const snapshot = useLiveQuery(async () => {
-    const [trees, harvests, events, seasonNotes, weather, location] = await Promise.all([
+    const [trees, harvests, events, seasonNotes, weather, location, figSpots] = await Promise.all([
       db.trees.toArray(),
       db.harvests.toArray(),
       db.events.toArray(),
       db.seasonNotes.toArray(),
       db.weather.toArray(),
       db.locations.get('primary'),
+      db.figSpots.toArray(),
     ]);
-    return { trees, harvests, events, seasonNotes, weather, location: location ?? null };
+    return { trees, harvests, events, seasonNotes, weather, location: location ?? null, figSpots };
   }, []);
 
   const trees = useMemo(
@@ -51,6 +63,13 @@ export function useOrchardData(): OrchardData {
   const seasonNotes = snapshot?.seasonNotes ?? EMPTY_NOTES;
   const weather = snapshot?.weather ?? EMPTY_WEATHER;
   const weatherByDate = useMemo(() => new Map(weather.map((w) => [w.date, w])), [weather]);
+  const figSpots = useMemo(
+    () =>
+      snapshot
+        ? [...snapshot.figSpots].sort((a, b) => a.name.localeCompare(b.name) || a.createdAt.localeCompare(b.createdAt))
+        : EMPTY_SPOTS,
+    [snapshot],
+  );
   const enriched = useMemo(() => enrichHarvests(trees, harvests, events), [trees, harvests, events]);
 
   return {
@@ -64,6 +83,7 @@ export function useOrchardData(): OrchardData {
     weather,
     weatherByDate,
     location: snapshot?.location ?? null,
+    figSpots,
     enriched,
   };
 }

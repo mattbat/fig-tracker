@@ -13,6 +13,7 @@
 - **O3** Chronological Tree History log per tree (Planted, Transplanted to Ground, Potted Up, Moved, Fertilized, Pruned, Winterized, Cutting Given, Cutting Received, Pest/Issue, Note) stored by date.
 - **O4** Placement-at-harvest-time resolution: charts slice past harvests by whether the tree was in-ground or in-container on the harvest date.
 - **O5** Lifetime stats per tree (total figs, best year, best single day, active seasons, ripening window) and dedicated Cuttings Ledger.
+- **O6** Standalone Fig Spots (points of interest) on the Orchard Network Map with custom pins, field notes, GPS/map-pin entry, Google Maps navigation links, and full JSON backup/restore support.
 
 ## Visualizations & Weather (V)
 - **V1** Interactive charts for every individual tree and for the entire orchard combined.

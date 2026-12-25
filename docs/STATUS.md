@@ -11,3 +11,4 @@
 | 7 | Shareable Illustrated Harvest Cards (PNG) | Done |
 | 8 | Location, Automatic Weather Sync, Backup/Updates & Polish | Done |
 | 9 | 2025 Spreadsheet Import File & Full Verification | Done |
+| 10 | Fig Spots (Points of Interest) on Map, Notes & Backup Support | Done |

@@ -3,6 +3,7 @@ import type {
   CuttingLocation,
   DailyWeather,
   FigArtType,
+  FigSpot,
   GardenLocation,
   HarvestEntry,
   LocationSource,
@@ -264,4 +265,38 @@ export async function saveGardenLocation(input: {
 
 export async function clearGardenLocation(): Promise<void> {
   await db.locations.delete('primary');
+}
+
+export interface NewFigSpotInput {
+  name: string;
+  location: CuttingLocation;
+  variety?: string;
+  visitedDate?: string;
+  notes?: string;
+  googleMapsUrl?: string;
+}
+
+export async function addFigSpot(input: NewFigSpotInput): Promise<FigSpot> {
+  const now = new Date().toISOString();
+  const spot: FigSpot = {
+    id: makeId('spot'),
+    name: input.name.trim(),
+    location: input.location,
+    ...(input.variety?.trim() ? { variety: input.variety.trim() } : {}),
+    ...(input.visitedDate && isValidIsoDate(input.visitedDate) ? { visitedDate: input.visitedDate } : {}),
+    ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
+    ...(input.googleMapsUrl?.trim() ? { googleMapsUrl: input.googleMapsUrl.trim() } : {}),
+    createdAt: now,
+    updatedAt: now,
+  };
+  await db.figSpots.put(spot);
+  return spot;
+}
+
+export async function updateFigSpot(id: string, patch: Partial<Omit<FigSpot, 'id' | 'createdAt'>>): Promise<void> {
+  await db.figSpots.update(id, { ...patch, updatedAt: new Date().toISOString() });
+}
+
+export async function deleteFigSpot(id: string): Promise<void> {
+  await db.figSpots.delete(id);
 }

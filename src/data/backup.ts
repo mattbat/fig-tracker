@@ -1,9 +1,10 @@
 import { enrichHarvests } from '../engine/analytics';
-import type { DailyWeather, GardenLocation, HarvestEntry, SeasonNote, Tree, TreeEvent } from '../engine/types';
+import type { DailyWeather, FigSpot, GardenLocation, HarvestEntry, SeasonNote, Tree, TreeEvent } from '../engine/types';
 import { db } from './db';
 import { shareFile } from './share';
 import {
   isValidDailyWeather,
+  isValidFigSpot,
   isValidGardenLocation,
   isValidHarvest,
   isValidSeasonNote,
@@ -12,7 +13,7 @@ import {
 } from './validate';
 
 export const BACKUP_FORMAT = 'fig-tracker-backup';
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2;
 
 export interface Backup {
   format: typeof BACKUP_FORMAT;
@@ -24,16 +25,18 @@ export interface Backup {
   seasonNotes: SeasonNote[];
   weather: DailyWeather[];
   location?: GardenLocation | null;
+  figSpots: FigSpot[];
 }
 
 export async function createBackup(): Promise<Backup> {
-  const [trees, harvests, events, seasonNotes, weather, location] = await Promise.all([
+  const [trees, harvests, events, seasonNotes, weather, location, figSpots] = await Promise.all([
     db.trees.toArray(),
     db.harvests.toArray(),
     db.events.toArray(),
     db.seasonNotes.toArray(),
     db.weather.toArray(),
     db.locations.get('primary'),
+    db.figSpots.toArray(),
   ]);
   return {
     format: BACKUP_FORMAT,
@@ -45,6 +48,7 @@ export async function createBackup(): Promise<Backup> {
     seasonNotes: seasonNotes.sort((a, b) => a.year - b.year),
     weather: weather.sort((a, b) => a.date.localeCompare(b.date)),
     ...(location ? { location } : {}),
+    figSpots: figSpots.sort((a, b) => a.name.localeCompare(b.name) || a.createdAt.localeCompare(b.createdAt)),
   };
 }
 
@@ -77,6 +81,7 @@ export function parseBackup(text: string): ParseResult {
   const seasonNotes = data.seasonNotes ?? [];
   const weather = data.weather ?? [];
   const location = data.location ?? undefined;
+  const figSpots = data.figSpots ?? [];
 
   if (
     !Array.isArray(trees) ||
@@ -84,11 +89,13 @@ export function parseBackup(text: string): ParseResult {
     !Array.isArray(events) ||
     !Array.isArray(seasonNotes) ||
     !Array.isArray(weather) ||
+    !Array.isArray(figSpots) ||
     !trees.every(isValidTree) ||
     !harvests.every(isValidHarvest) ||
     !events.every(isValidTreeEvent) ||
     !seasonNotes.every(isValidSeasonNote) ||
     !weather.every(isValidDailyWeather) ||
+    !figSpots.every(isValidFigSpot) ||
     (location !== undefined && location !== null && !isValidGardenLocation(location))
   ) {
     return { ok: false, message: 'This backup file is damaged or incomplete and cannot be restored.' };
@@ -106,6 +113,7 @@ export function parseBackup(text: string): ParseResult {
       seasonNotes,
       weather,
       ...(location ? { location } : {}),
+      figSpots,
     },
   };
 }
@@ -117,12 +125,13 @@ export interface RestoreSummary {
   harvests: number;
   events: number;
   weather: number;
+  figSpots: number;
 }
 
 export async function restoreBackup(backup: Backup, mode: RestoreMode): Promise<RestoreSummary> {
   await db.transaction(
     'rw',
-    [db.trees, db.harvests, db.events, db.seasonNotes, db.weather, db.locations],
+    [db.trees, db.harvests, db.events, db.seasonNotes, db.weather, db.locations, db.figSpots],
     async () => {
       if (mode === 'replace') {
         await Promise.all([
@@ -132,6 +141,7 @@ export async function restoreBackup(backup: Backup, mode: RestoreMode): Promise<
           db.seasonNotes.clear(),
           db.weather.clear(),
           db.locations.clear(),
+          db.figSpots.clear(),
         ]);
       }
       if (backup.trees.length > 0) await db.trees.bulkPut(backup.trees);
@@ -140,6 +150,7 @@ export async function restoreBackup(backup: Backup, mode: RestoreMode): Promise<
       if (backup.seasonNotes.length > 0) await db.seasonNotes.bulkPut(backup.seasonNotes);
       if (backup.weather.length > 0) await db.weather.bulkPut(backup.weather);
       if (backup.location) await db.locations.put(backup.location);
+      if (backup.figSpots.length > 0) await db.figSpots.bulkPut(backup.figSpots);
     },
   );
   return {
@@ -147,6 +158,7 @@ export async function restoreBackup(backup: Backup, mode: RestoreMode): Promise<
     harvests: backup.harvests.length,
     events: backup.events.length,
     weather: backup.weather.length,
+    figSpots: backup.figSpots.length,
   };
 }
 

@@ -72,8 +72,9 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
     if (!pendingRestore) return;
     const summary = await restoreBackup(pendingRestore, mode);
     setPendingRestore(null);
+    const spotsPart = summary.figSpots > 0 ? `, and ${summary.figSpots} fig spots` : '';
     setStatusMsg(
-      `Restored ${summary.trees} trees, ${summary.harvests} daily harvest logs, ${summary.events} events, and ${summary.weather} weather days (${mode}).`,
+      `Restored ${summary.trees} trees, ${summary.harvests} daily harvest logs, ${summary.events} events, ${summary.weather} weather days${spotsPart} (${mode}).`,
     );
   };
 
@@ -232,7 +233,7 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
           <div className="row-between">
             <span className="muted">Stored records</span>
             <span>
-              {data.trees.length} trees · {data.harvests.length} daily logs · {data.events.length} events · {data.weather.length} weather days
+              {data.trees.length} trees · {data.harvests.length} daily logs · {data.events.length} events · {data.weather.length} weather days · {data.figSpots.length} fig spots
             </span>
           </div>
           <div className="row-between" style={{ paddingTop: 8, borderTop: '1px solid var(--border)' }}>
@@ -264,8 +265,14 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
           <p style={{ margin: 0 }}>
             Ready to import <strong>{pendingRestore.trees.length} trees</strong>,{' '}
             <strong>{pendingRestore.harvests.length} daily harvest logs</strong>,{' '}
-            <strong>{pendingRestore.events.length} tree events</strong>, and{' '}
-            <strong>{pendingRestore.weather.length} weather days</strong>.
+            <strong>{pendingRestore.events.length} tree events</strong>,{' '}
+            <strong>{pendingRestore.weather.length} weather days</strong>
+            {pendingRestore.figSpots.length > 0 ? (
+              <>
+                , and <strong>{pendingRestore.figSpots.length} fig spots</strong>
+              </>
+            ) : null}
+            .
           </p>
           <p className="muted" style={{ margin: 0 }}>
             Choose <b>Merge</b> to add/update records alongside what’s here, or <b>Replace</b> to overwrite everything on this device with the backup.
@@ -295,6 +302,9 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
             </p>
             <p style={{ margin: 0 }}>
               <strong>Shareable Harvest Cards:</strong> Tap <b>Share Card</b> from Today’s Basket, Harvest Analytics, or any Tree Profile to generate a polished PNG postcard ready for text messages.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Fig Spots:</strong> On the Cuttings tab, switch to <b>Fig Spots</b> to pin places where you’ve spotted fig trees in the wild—with field notes and one-tap directions in Google Maps.
             </p>
             <p style={{ margin: 0 }}>
               <strong>Backups:</strong> Use <b>Back Up JSON</b> periodically to save a plain-text copy to Files or iCloud Drive.
