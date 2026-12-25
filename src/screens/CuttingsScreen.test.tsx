@@ -249,7 +249,7 @@ describe('CuttingsScreen', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Save Changes' })).not.toBeInTheDocument();
     });
-    expect(screen.getByText('Updated field note')).toBeInTheDocument();
+    expect(await screen.findByText('Updated field note')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Edit' }));
     await user.click(screen.getByRole('button', { name: 'Delete Fig Spot' }));
