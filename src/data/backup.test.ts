@@ -11,6 +11,7 @@ import {
 import { db } from './db';
 import {
   addFigSpot,
+  addPhoto,
   addTree,
   addTreeEvent,
   saveDailyWeather,
@@ -29,6 +30,7 @@ describe('backup & restore', () => {
       db.weather.clear(),
       db.locations.clear(),
       db.figSpots.clear(),
+      db.photos.clear(),
     ]);
   });
 
@@ -63,11 +65,31 @@ describe('backup & restore', () => {
     await db.harvests.clear();
     await db.figSpots.clear();
     const summary = await restoreBackup(parsed.backup, 'replace');
-    expect(summary).toEqual({ trees: 1, harvests: 1, events: 1, weather: 1, figSpots: 1 });
+    expect(summary).toEqual({ trees: 1, harvests: 1, events: 1, weather: 1, figSpots: 1, photos: 0 });
     expect(await db.trees.count()).toBe(1);
     expect(await db.harvests.count()).toBe(1);
     expect(await db.figSpots.count()).toBe(1);
     expect((await db.locations.get('primary'))?.name).toBe('Backyard');
+  });
+
+  it('keeps photos out of plain-text backups by default and supports opt-in photo backup & restore', async () => {
+    const t = await addTree({ name: 'Celeste', variety: 'Celeste', placement: 'in-ground', figArt: 'purple-bronze', origin: 'purchased' });
+    await addPhoto({ targetType: 'tree', targetId: t.id, dataUrl: 'data:image/jpeg;base64,/9j/TEST' });
+
+    const lean = await createBackup();
+    expect(lean.photos).toBeUndefined();
+
+    const withPhotos = await createBackup({ includePhotos: true });
+    expect(withPhotos.photos).toHaveLength(1);
+
+    const parsed = parseBackup(JSON.stringify(withPhotos));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    await db.photos.clear();
+    const summary = await restoreBackup(parsed.backup, 'merge');
+    expect(summary.photos).toBe(1);
+    expect(await db.photos.count()).toBe(1);
   });
 
   it('accepts version 1 backups without figSpots and rejects malformed files', () => {
@@ -80,5 +102,8 @@ describe('backup & restore', () => {
     expect(parseBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 99 })).ok).toBe(false);
     expect(parseBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 1, trees: [{ id: '' }] })).ok).toBe(false);
     expect(parseBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 2, figSpots: [{ id: 's1', name: '' }] })).ok).toBe(false);
+    expect(
+      parseBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 3, photos: [{ id: 'p1', targetType: 'tree', targetId: 't1', dataUrl: 'not-image' }] })).ok,
+    ).toBe(false);
   });
 });

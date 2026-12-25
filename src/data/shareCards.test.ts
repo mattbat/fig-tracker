@@ -7,6 +7,7 @@ import { renderShareCardPng } from './shareCards';
 function mockCanvas() {
   const ctx = {
     createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+    createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
     fillRect: vi.fn(),
     beginPath: vi.fn(),
     moveTo: vi.fn(),
@@ -130,10 +131,43 @@ describe('renderShareCardPng', () => {
       expect(season.filename).toBe('fig-season-2025.png');
 
       const spotlight = await renderShareCardPng(
-        { type: 'tree', treeId: 't1', creditPerson: 'Sam' },
-        { trees, enriched, weatherByDate, caption: 'Thriving!' },
+        { type: 'tree', treeId: 't1', creditPerson: 'Sam', usePhoto: true },
+        {
+          trees,
+          enriched,
+          photos: [
+            {
+              id: 'ph1',
+              targetType: 'tree',
+              targetId: 't1',
+              dataUrl: 'data:image/jpeg;base64,/9j/TREE',
+              createdAt: '2025-07-01T00:00:00Z',
+              updatedAt: '2025-07-01T00:00:00Z',
+            },
+          ],
+          weatherByDate,
+          caption: 'Thriving!',
+        },
       );
       expect(spotlight.filename).toBe('fig-tree-celeste.png');
+
+      ctx.fillText.mockClear();
+      const wrapped = await renderShareCardPng(
+        { type: 'wrapped', year: 2025 },
+        {
+          trees,
+          enriched,
+          weather: [{ date: '2025-07-15', tempHighF: 92, tempLowF: 71, precipIn: 0.1, weatherCode: 1, fetchedAt: '' }],
+          weatherByDate,
+          caption: 'What a season!',
+        },
+      );
+      expect(wrapped.filename).toBe('fig-wrapped-2025.png');
+      const wrappedText = ctx.fillText.mock.calls.map((c) => String(c[0]));
+      expect(wrappedText).toContain('2025 Fig Wrapped');
+      expect(wrappedText).toContain('20 Figs');
+      expect(wrappedText).toContain('★ ORCHARD MVP TREE');
+      expect(wrappedText).toContain('Celeste');
 
       ctx.fillText.mockClear();
       const cuttings = await renderShareCardPng(

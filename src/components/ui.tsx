@@ -72,11 +72,13 @@ export function TabBar({ active, onChange }: { active: TabId; onChange: (tab: Ta
 
 export function FigPortrait({
   art,
+  photoUrl,
   size = 56,
   alt = '',
   className = '',
 }: {
   art: FigArtType;
+  photoUrl?: string;
   size?: number;
   alt?: string;
   className?: string;
@@ -87,7 +89,7 @@ export function FigPortrait({
       className={`fig-portrait ${className}`.trim()}
       style={{ width: size, height: size, borderColor: `${meta.accent}33` }}
     >
-      <img src={figArtUrl(art)} alt={alt || `${meta.label} fig illustration`} loading="lazy" />
+      <img src={photoUrl || figArtUrl(art)} alt={alt || `${meta.label} fig illustration`} loading="lazy" />
     </span>
   );
 }

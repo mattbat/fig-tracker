@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { CuttingFormSheet, type CuttingFormPrefill } from '../components/CuttingFormSheet';
 import { FigSpotFormSheet } from '../components/FigSpotFormSheet';
-import { EmptyState, Section, Segmented, TopBar } from '../components/ui';
+import { EmptyState, Section, Segmented, Sheet, TopBar } from '../components/ui';
 import { isOnline } from '../data/weather';
 import { buildCuttingsLedger } from '../engine/analytics';
 import {
@@ -41,6 +41,7 @@ export function CuttingsScreen({
   const [editingRecord, setEditingRecord] = useState<CuttingRecord | null>(null);
   const [addingSpot, setAddingSpot] = useState(false);
   const [editingSpot, setEditingSpot] = useState<FigSpot | null>(null);
+  const [viewingSpotPhoto, setViewingSpotPhoto] = useState<{ name: string; dataUrl: string } | null>(null);
   const [spotQuery, setSpotQuery] = useState('');
   const mapSectionRef = useRef<HTMLDivElement>(null);
 
@@ -515,6 +516,7 @@ export function CuttingsScreen({
                 const isSelected = focusSpotId === spot.id;
                 const miles = spotDistanceMiles(spot, data.location);
                 const mapsUrl = googleMapsUrlForSpot(spot);
+                const spotPhoto = data.photosBySpotId.get(spot.id)?.[0];
                 return (
                   <article
                     key={spot.id}
@@ -522,7 +524,7 @@ export function CuttingsScreen({
                     onClick={() => focusSpotOnMap(spot)}
                   >
                     <div className="row-between" style={{ alignItems: 'flex-start' }}>
-                      <div style={{ minWidth: 0, width: '100%' }}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
                         <div className="row-wrap" style={{ gap: 6 }}>
                           <span className="pill pill-spot">📍 Fig Spot</span>
                           {spot.variety && <span className="pill pill-plum">{spot.variety}</span>}
@@ -537,6 +539,19 @@ export function CuttingsScreen({
                         </div>
                         {spot.notes && <div className="spot-notes">{spot.notes}</div>}
                       </div>
+                      {spotPhoto && (
+                        <button
+                          type="button"
+                          className="spot-photo-btn"
+                          aria-label={`View photo of ${spot.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setViewingSpotPhoto({ name: spot.name, dataUrl: spotPhoto.dataUrl });
+                          }}
+                        >
+                          <img src={spotPhoto.dataUrl} alt={spot.name} loading="lazy" />
+                        </button>
+                      )}
                     </div>
 
                     <div className="row-wrap" style={{ marginTop: 10 }} onClick={(e) => e.stopPropagation()}>
@@ -600,7 +615,17 @@ export function CuttingsScreen({
       )}
       {addingSpot && <FigSpotFormSheet homeLocation={data.location} onClose={() => setAddingSpot(false)} />}
       {editingSpot && (
-        <FigSpotFormSheet homeLocation={data.location} editing={editingSpot} onClose={() => setEditingSpot(null)} />
+        <FigSpotFormSheet
+          homeLocation={data.location}
+          editing={editingSpot}
+          initialPhoto={data.photosBySpotId.get(editingSpot.id)?.[0]}
+          onClose={() => setEditingSpot(null)}
+        />
+      )}
+      {viewingSpotPhoto && (
+        <Sheet title={`${viewingSpotPhoto.name} Photo`} onClose={() => setViewingSpotPhoto(null)}>
+          <img src={viewingSpotPhoto.dataUrl} alt={viewingSpotPhoto.name} className="photo-lightbox-img" />
+        </Sheet>
       )}
     </div>
   );

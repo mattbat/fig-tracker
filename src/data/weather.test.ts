@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { describeWeatherCode, fetchDailyWeatherRange, parseCoordinates, searchPlaces } from './weather';
+import {
+  describeWeatherCode,
+  fetchDailyWeatherRange,
+  fetchForecast7Day,
+  fetchFullSeasonWeather,
+  parseCoordinates,
+  searchPlaces,
+} from './weather';
 
 describe('weather & location helpers', () => {
   afterEach(() => {
@@ -74,5 +81,49 @@ describe('weather & location helpers', () => {
       ['2025-07-01', 93.4],
       ['2025-07-10', 95],
     ]);
+  });
+
+  it('fetches 7-day forecast and full-season weather (including prior Nov-Dec chill window)', async () => {
+    const loc = { name: 'Orchard', latitude: 35.6, longitude: -97.5, timeZone: 'America/Chicago' };
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          daily: {
+            time: ['2026-08-10', '2026-08-11'],
+            temperature_2m_max: [91.2, 85.6],
+            temperature_2m_min: [70.1, 66.4],
+            precipitation_sum: [0, 0.75],
+            precipitation_probability_max: [10, 85],
+            weather_code: [0, 63],
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const forecast = await fetchForecast7Day(loc, { forceRefresh: true, now: 1_000_000 });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(forecast).toEqual([
+      { date: '2026-08-10', tempHighF: 91.2, tempLowF: 70.1, precipIn: 0, precipProbPct: 10, weatherCode: 0 },
+      { date: '2026-08-11', tempHighF: 85.6, tempLowF: 66.4, precipIn: 0.75, precipProbPct: 85, weatherCode: 63 },
+    ]);
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          daily: {
+            time: ['2024-11-01', '2025-12-31'],
+            temperature_2m_max: [58, 45],
+            temperature_2m_min: [38, 30],
+            precipitation_sum: [0, 0.1],
+            weather_code: [1, 3],
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+    const full = await fetchFullSeasonWeather(loc, 2025, '2026-06-01');
+    expect(full).toHaveLength(2);
+    expect(fetchSpy.mock.calls[1]![0]).toContain('start_date=2024-11-01&end_date=2025-12-31');
   });
 });

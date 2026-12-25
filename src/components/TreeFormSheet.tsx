@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { FIG_ART_OPTIONS, figArtUrl, guessFigArt } from '../art/figs';
-import { addTree, updateTree } from '../data/repo';
-import type { CuttingLocation, FigArtType, GardenLocation, Placement, Tree, TreeOrigin } from '../engine/types';
+import { addPhoto, addTree, deletePhoto, updatePhoto, updateTree } from '../data/repo';
+import { todayIso } from '../engine/dates';
+import type { CuttingLocation, FigArtType, GardenLocation, OrchardPhoto, Placement, Tree, TreeOrigin } from '../engine/types';
 import { CuttingLocationPicker } from './CuttingLocationPicker';
+import { PhotoPicker } from './PhotoPicker';
 import { Segmented, Sheet } from './ui';
 
 const ORIGINS: { value: TreeOrigin; label: string }[] = [
@@ -16,11 +18,13 @@ const ORIGINS: { value: TreeOrigin; label: string }[] = [
 
 export function TreeFormSheet({
   tree,
+  initialPhoto,
   homeLocation,
   onClose,
   onSaved,
 }: {
   tree?: Tree;
+  initialPhoto?: OrchardPhoto;
   homeLocation?: GardenLocation | null;
   onClose: () => void;
   onSaved?: (savedId: string) => void;
@@ -36,6 +40,8 @@ export function TreeFormSheet({
   const [originLocation, setOriginLocation] = useState<CuttingLocation | undefined>(tree?.originLocation);
   const [locationNote, setLocationNote] = useState(tree?.locationNote ?? '');
   const [notes, setNotes] = useState(tree?.notes ?? '');
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(initialPhoto?.dataUrl ?? null);
+  const [photoChanged, setPhotoChanged] = useState(false);
   const [error, setError] = useState('');
 
   const handleVarietyChange = (next: string) => {
@@ -67,6 +73,14 @@ export function TreeFormSheet({
         locationNote: locationNote.trim() || undefined,
         notes: notes.trim() || undefined,
       });
+      if (photoChanged) {
+        if (photoDataUrl) {
+          if (initialPhoto) await updatePhoto(initialPhoto.id, { dataUrl: photoDataUrl });
+          else await addPhoto({ targetType: 'tree', targetId: tree.id, dataUrl: photoDataUrl, takenDate: todayIso() });
+        } else if (initialPhoto) {
+          await deletePhoto(initialPhoto.id);
+        }
+      }
       onSaved?.(tree.id);
     } else {
       const created = await addTree({
@@ -81,6 +95,9 @@ export function TreeFormSheet({
         locationNote: locationNote.trim() || undefined,
         notes: notes.trim() || undefined,
       });
+      if (photoDataUrl) {
+        await addPhoto({ targetType: 'tree', targetId: created.id, dataUrl: photoDataUrl, takenDate: todayIso() });
+      }
       onSaved?.(created.id);
     }
     onClose();
@@ -215,6 +232,19 @@ export function TreeFormSheet({
         {origin === 'cutting-received' && (
           <CuttingLocationPicker value={originLocation} homeLocation={homeLocation} onChange={setOriginLocation} />
         )}
+
+        <PhotoPicker
+          label="Tree Photo (optional)"
+          previewUrl={photoDataUrl}
+          onSelect={(url) => {
+            setPhotoDataUrl(url);
+            setPhotoChanged(true);
+          }}
+          onClear={() => {
+            setPhotoDataUrl(null);
+            setPhotoChanged(true);
+          }}
+        />
 
         <div className="field">
           <label className="field-label" htmlFor="tree-notes">

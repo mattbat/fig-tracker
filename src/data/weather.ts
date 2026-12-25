@@ -1,5 +1,5 @@
 import { shiftIsoDate, todayIso } from '../engine/dates';
-import type { DailyWeather, GardenLocation } from '../engine/types';
+import type { DailyWeather, ForecastDay, GardenLocation } from '../engine/types';
 
 /**
  * Location lookup & automatic daily weather logging via Open-Meteo (free, no API key).
@@ -131,6 +131,7 @@ interface OpenMeteoDailyJson {
     temperature_2m_max?: (number | null)[];
     temperature_2m_min?: (number | null)[];
     precipitation_sum?: (number | null)[];
+    precipitation_probability_max?: (number | null)[];
     weather_code?: (number | null)[];
   };
 }
@@ -186,4 +187,107 @@ export async function fetchDailyWeatherRange(
 
   const dedup = new Map(results.map((r) => [r.date, r]));
   return [...dedup.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * Fetches full-season weather for a given year (including prior Nov–Dec for chill hours)
+ * up through `min(Dec 31 of year, today)`.
+ */
+export async function fetchFullSeasonWeather(
+  location: Pick<GardenLocation, 'latitude' | 'longitude' | 'timeZone' | 'name'>,
+  year: number,
+  today = todayIso(),
+): Promise<DailyWeather[]> {
+  const startDate = `${year - 1}-11-01`;
+  const yearEnd = `${year}-12-31`;
+  const endDate = yearEnd < today ? yearEnd : today;
+  if (startDate > endDate) return [];
+  return fetchDailyWeatherRange(location, startDate, endDate, today);
+}
+
+const FORECAST_CACHE_KEY = 'fig-tracker.forecast7d.v1';
+const FORECAST_TTL_MS = 3 * 60 * 60 * 1000; // 3 hours
+
+interface CachedForecast {
+  locKey: string;
+  fetchedAt: number;
+  days: ForecastDay[];
+}
+
+function locationCacheKey(loc: Pick<GardenLocation, 'latitude' | 'longitude'>): string {
+  return `${loc.latitude.toFixed(3)},${loc.longitude.toFixed(3)}`;
+}
+
+export function readCachedForecast(
+  location: Pick<GardenLocation, 'latitude' | 'longitude'>,
+  now = Date.now(),
+  allowStale = false,
+): { days: ForecastDay[]; fetchedAt: number; stale: boolean } | null {
+  try {
+    const raw = localStorage.getItem(FORECAST_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedForecast;
+    if (!parsed || parsed.locKey !== locationCacheKey(location) || !Array.isArray(parsed.days)) return null;
+    const stale = now - parsed.fetchedAt > FORECAST_TTL_MS;
+    if (stale && !allowStale) return null;
+    return { days: parsed.days, fetchedAt: parsed.fetchedAt, stale };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedForecast(location: Pick<GardenLocation, 'latitude' | 'longitude'>, days: ForecastDay[], now = Date.now()): void {
+  try {
+    const payload: CachedForecast = { locKey: locationCacheKey(location), fetchedAt: now, days };
+    localStorage.setItem(FORECAST_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota / private browsing failures
+  }
+}
+
+/**
+ * Fetches a 7-day daily orchard forecast from Open-Meteo with local caching
+ * so alerts stay available offline after a recent refresh.
+ */
+export async function fetchForecast7Day(
+  location: Pick<GardenLocation, 'latitude' | 'longitude' | 'timeZone' | 'name'>,
+  options?: { forceRefresh?: boolean; now?: number },
+): Promise<ForecastDay[]> {
+  const now = options?.now ?? Date.now();
+  if (!options?.forceRefresh) {
+    const cached = readCachedForecast(location, now, false);
+    if (cached) return cached.days;
+  }
+
+  if (!isOnline()) {
+    const stale = readCachedForecast(location, now, true);
+    if (stale) return stale.days;
+    throw new NeedsConnection();
+  }
+
+  const url =
+    `${FORECAST_URL}?latitude=${location.latitude}&longitude=${location.longitude}` +
+    `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weather_code` +
+    `&temperature_unit=fahrenheit&precipitation_unit=inch&forecast_days=7` +
+    `&timezone=${encodeURIComponent(location.timeZone || 'auto')}`;
+
+  try {
+    const json = (await getJson(url)) as OpenMeteoDailyJson;
+    const d = json.daily;
+    const days: ForecastDay[] = (d?.time ?? []).map((date, i) => ({
+      date,
+      tempHighF: d?.temperature_2m_max?.[i] != null ? Math.round(d.temperature_2m_max[i]! * 10) / 10 : null,
+      tempLowF: d?.temperature_2m_min?.[i] != null ? Math.round(d.temperature_2m_min[i]! * 10) / 10 : null,
+      precipIn: d?.precipitation_sum?.[i] != null ? Math.round(d.precipitation_sum[i]! * 100) / 100 : null,
+      precipProbPct:
+        d?.precipitation_probability_max?.[i] != null ? Math.round(d.precipitation_probability_max[i]!) : null,
+      weatherCode: d?.weather_code?.[i] ?? null,
+    }));
+    writeCachedForecast(location, days, now);
+    return days;
+  } catch (e) {
+    const stale = readCachedForecast(location, now, true);
+    if (stale) return stale.days;
+    throw e;
+  }
 }

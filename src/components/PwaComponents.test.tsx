@@ -101,6 +101,9 @@ describe('InstallHint, WhatsNew, and ShareCardSheet', () => {
         weatherByDate: new Map(),
         location: null,
         figSpots: [],
+        photos: [],
+        photosByTreeId: new Map(),
+        photosBySpotId: new Map(),
         enriched: enrichHarvests([tree], [harvest], []),
       };
 

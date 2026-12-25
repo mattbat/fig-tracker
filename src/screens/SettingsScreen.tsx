@@ -12,9 +12,10 @@ import {
   type Backup,
   type RestoreMode,
 } from '../data/backup';
+import { estimatePhotoBytes, formatByteSize } from '../data/photos';
 import { saveWeatherBatch } from '../data/repo';
 import { shareCsv } from '../data/share';
-import { fetchDailyWeatherRange } from '../data/weather';
+import { fetchDailyWeatherRange, fetchFullSeasonWeather } from '../data/weather';
 import { todayIso } from '../engine/dates';
 import type { OrchardData } from '../hooks/useOrchardData';
 import { applyUpdate, checkForUpdate } from '../pwaUpdate';
@@ -26,7 +27,9 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [pendingRestore, setPendingRestore] = useState<Backup | null>(null);
+  const [includePhotosInBackup, setIncludePhotosInBackup] = useState(false);
   const [syncingWeather, setSyncingWeather] = useState(false);
+  const [syncingSeason, setSyncingSeason] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateMsg, setUpdateMsg] = useState('');
   const [updateReady, setUpdateReady] = useState(false);
@@ -40,9 +43,11 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
     return [...dates].sort();
   })();
 
+  const photoBytesLabel = data.photos.length > 0 ? formatByteSize(estimatePhotoBytes(data.photos)) : '';
+
   const handleBackup = async () => {
     setErrorMsg('');
-    const msg = await backUp();
+    const msg = await backUp({ includePhotos: includePhotosInBackup && data.photos.length > 0 });
     setStatusMsg(msg);
   };
 
@@ -72,10 +77,38 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
     if (!pendingRestore) return;
     const summary = await restoreBackup(pendingRestore, mode);
     setPendingRestore(null);
-    const spotsPart = summary.figSpots > 0 ? `, and ${summary.figSpots} fig spots` : '';
+    const spotsPart = summary.figSpots > 0 ? `, ${summary.figSpots} fig spots` : '';
+    const photosPart = summary.photos > 0 ? `, and ${summary.photos} photos` : '';
     setStatusMsg(
-      `Restored ${summary.trees} trees, ${summary.harvests} daily harvest logs, ${summary.events} events, ${summary.weather} weather days${spotsPart} (${mode}).`,
+      `Restored ${summary.trees} trees, ${summary.harvests} daily harvest logs, ${summary.events} events, ${summary.weather} weather days${spotsPart}${photosPart} (${mode}).`,
     );
+  };
+
+  const handleSyncFullSeasons = async () => {
+    if (!data.location) {
+      setShowLocation(true);
+      return;
+    }
+    setSyncingSeason(true);
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      const currentYear = new Date().getFullYear();
+      const targetYears = [...new Set([currentYear, ...data.enriched.map((e) => e.year)])].sort((a, b) => a - b);
+      let savedCount = 0;
+      for (const y of targetYears) {
+        const fetched = await fetchFullSeasonWeather(data.location, y);
+        await saveWeatherBatch(fetched);
+        savedCount += fetched.length;
+      }
+      setStatusMsg(
+        `Synced ${savedCount} full-season weather days across ${targetYears.join(', ')} (for GDD, chill hours, and freeze dates).`,
+      );
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : 'Could not fetch full-season weather.');
+    } finally {
+      setSyncingSeason(false);
+    }
   };
 
   const handleBackfillWeather = async () => {
@@ -165,19 +198,29 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
               {data.location ? 'Change' : 'Set Location'}
             </button>
           </div>
-          <div className="row-between" style={{ paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+          <div className="row-between" style={{ paddingTop: 8, borderTop: '1px solid var(--border)', flexWrap: 'wrap', gap: 8 }}>
             <span className="muted" style={{ minWidth: 0 }}>
               {data.weather.length} weather days logged
               {missingWeatherDates.length > 0 ? ` · ${missingWeatherDates.length} harvest day(s) missing` : ''}
             </span>
-            <button
-              type="button"
-              className="btn btn-sm btn-olive"
-              disabled={syncingWeather}
-              onClick={() => void handleBackfillWeather()}
-            >
-              {syncingWeather ? 'Fetching…' : 'Sync Weather'}
-            </button>
+            <div className="row-wrap" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                disabled={syncingWeather || syncingSeason}
+                onClick={() => void handleSyncFullSeasons()}
+              >
+                {syncingSeason ? 'Syncing…' : 'Sync Full Season'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-olive"
+                disabled={syncingWeather || syncingSeason}
+                onClick={() => void handleBackfillWeather()}
+              >
+                {syncingWeather ? 'Fetching…' : 'Sync Weather'}
+              </button>
+            </div>
           </div>
         </div>
       </Section>
@@ -189,6 +232,18 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
             All orchard data is stored offline on this device. Save a backup to Files or iCloud Drive, restore from a previous backup, or export harvests as CSV.
           </p>
           <div className="muted">Last backup: {formatBackupDate(lastBackupAt())}</div>
+          {data.photos.length > 0 && (
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={includePhotosInBackup}
+                onChange={(e) => setIncludePhotosInBackup(e.target.checked)}
+              />
+              <span>
+                Include local photos in backup ({data.photos.length} photo{data.photos.length === 1 ? '' : 's'} · ~{photoBytesLabel})
+              </span>
+            </label>
+          )}
           <div className="backup-actions">
             <button type="button" className="btn btn-wide" onClick={() => void handleBackup()}>
               Back Up Orchard (JSON)
@@ -234,6 +289,7 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
             <span className="muted">Stored records</span>
             <span>
               {data.trees.length} trees · {data.harvests.length} daily logs · {data.events.length} events · {data.weather.length} weather days · {data.figSpots.length} fig spots
+              {data.photos.length > 0 ? ` · ${data.photos.length} photos` : ''}
             </span>
           </div>
           <div className="row-between" style={{ paddingTop: 8, borderTop: '1px solid var(--border)' }}>
@@ -269,7 +325,12 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
             <strong>{pendingRestore.weather.length} weather days</strong>
             {pendingRestore.figSpots.length > 0 ? (
               <>
-                , and <strong>{pendingRestore.figSpots.length} fig spots</strong>
+                , <strong>{pendingRestore.figSpots.length} fig spots</strong>
+              </>
+            ) : null}
+            {pendingRestore.photos && pendingRestore.photos.length > 0 ? (
+              <>
+                , and <strong>{pendingRestore.photos.length} photos</strong>
               </>
             ) : null}
             .
@@ -301,7 +362,13 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
               <strong>Historical Placement:</strong> When you log a <b>Transplanted to Ground</b> or <b>Potted Up</b> event on a tree, earlier harvests stay counted under its previous placement while future picks count under the new one.
             </p>
             <p style={{ margin: 0 }}>
-              <strong>Shareable Harvest Cards:</strong> Tap <b>Share Card</b> from Today’s Basket, Harvest Analytics, or any Tree Profile to generate a polished PNG postcard ready for text messages.
+              <strong>Weather, GDD &amp; Alerts:</strong> Set your location to see 7-day frost, freeze, and rain-split alerts on Garden Walk, plus Growing Degree Days, winter chill hours, and weather-to-yield insights in Stats.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Shareable Harvest Cards &amp; Fig Wrapped:</strong> Tap <b>Share Card</b> from Today’s Basket, Harvest Analytics (choose Season Summary or Fig Wrapped), or any Tree Profile to generate a polished PNG postcard ready for text messages.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Local Photos:</strong> Optionally attach compressed photos to trees or Fig Spots. Regular JSON backups stay lightweight plain text unless you check <b>Include local photos</b>.
             </p>
             <p style={{ margin: 0 }}>
               <strong>Fig Spots:</strong> On the Cuttings tab, switch to <b>Fig Spots</b> to pin places where you’ve spotted fig trees in the wild—with field notes and one-tap directions in Google Maps.

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChartLightbox, type ChartFitMode } from '../components/ChartLightbox';
 import { TreeProductionChart, type SimpleBarPoint } from '../components/Charts';
 import { EventSheet } from '../components/EventSheet';
+import { PhotoGallery } from '../components/PhotoGallery';
 import { TreeFormSheet } from '../components/TreeFormSheet';
 import { FigPortrait, PlacementBadge, Section, Segmented, Sheet, TopBar } from '../components/ui';
 import { exportAndShareChart } from '../data/exportChartImage';
@@ -36,6 +37,8 @@ export function TreeDetailScreen({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [chartFullScreen, setChartFullScreen] = useState(false);
   const [fitMode, setFitMode] = useState<ChartFitMode>('wide');
+
+  const treePhotos = data.photosByTreeId.get(tree.id) ?? [];
 
   const treeHarvests = useMemo(
     () => data.enriched.filter((e) => e.treeId === tree.id),
@@ -132,7 +135,7 @@ export function TreeDetailScreen({
       {/* Portrait & Metadata Card */}
       <div className="card-warm" style={{ marginBottom: 14 }}>
         <div className="harvest-row-main" style={{ alignItems: 'flex-start' }}>
-          <FigPortrait art={tree.figArt} size={86} alt={tree.name} />
+          <FigPortrait art={tree.figArt} photoUrl={treePhotos[0]?.dataUrl} size={86} alt={tree.name} />
           <div className="harvest-row-info">
             <div className="row-wrap" style={{ marginBottom: 6 }}>
               <PlacementBadge placement={tree.placement} />
@@ -298,6 +301,11 @@ export function TreeDetailScreen({
         )}
       </Section>
 
+      {/* Local Tree Photos (optional) */}
+      <Section title="Local Photos">
+        <PhotoGallery targetType="tree" targetId={tree.id} targetName={tree.name} photos={treePhotos} />
+      </Section>
+
       {/* Lifecycle Actions */}
       <Section title="Lifecycle">
         <div className="row-wrap">
@@ -350,7 +358,14 @@ export function TreeDetailScreen({
         </ChartLightbox>
       )}
 
-      {editing && <TreeFormSheet tree={tree} homeLocation={data.location} onClose={() => setEditing(false)} />}
+      {editing && (
+        <TreeFormSheet
+          tree={tree}
+          initialPhoto={treePhotos[0]}
+          homeLocation={data.location}
+          onClose={() => setEditing(false)}
+        />
+      )}
       {addingEvent && <EventSheet tree={tree} homeLocation={data.location} onClose={() => setAddingEvent(false)} />}
 
       {archiving && (

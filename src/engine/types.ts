@@ -229,3 +229,163 @@ export interface FigSpot {
   createdAt: string;
   updatedAt: string;
 }
+
+export type PhotoTargetType = 'tree' | 'spot';
+
+/** Compressed local photo stored in IndexedDB for a tree or fig spot. */
+export interface OrchardPhoto {
+  id: string;
+  targetType: PhotoTargetType;
+  targetId: string;
+  /** Compressed image data URL (e.g. JPEG/WebP). */
+  dataUrl: string;
+  /** Optional short caption (e.g., "Ripe pulp split", "South fence view"). */
+  caption?: string;
+  /** Optional YYYY-MM-DD date the photo was taken or logged. */
+  takenDate?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One upcoming day from the 7-day orchard forecast. */
+export interface ForecastDay {
+  /** YYYY-MM-DD */
+  date: string;
+  tempHighF: number | null;
+  tempLowF: number | null;
+  precipIn: number | null;
+  /** 0..100 precipitation probability percentage, if available. */
+  precipProbPct: number | null;
+  weatherCode: number | null;
+}
+
+export type WeatherAlertKind = 'hard-freeze' | 'freeze' | 'frost' | 'rain-split';
+export type WeatherAlertSeverity = 'danger' | 'warning' | 'info';
+
+export interface OrchardWeatherAlert {
+  kind: WeatherAlertKind;
+  severity: WeatherAlertSeverity;
+  title: string;
+  detail: string;
+  actionHint: string;
+  dates: string[];
+}
+
+export interface SeasonPaceSummary {
+  year: number;
+  referenceDate: string;
+  seasonToDate: number;
+  comparisonYear: number | null;
+  priorSeasonToDate: number | null;
+  priorSeasonTotal: number | null;
+  /** Difference vs comparisonYear up to the same day of year. */
+  delta: number | null;
+  /** Percentage difference vs priorSeasonToDate (null when priorSeasonToDate is 0 or missing). */
+  deltaPct: number | null;
+  /** Figs picked on the exact same month/day in comparisonYear. */
+  onThisDayPrior: number;
+  onThisDayPriorTopTree: string | null;
+}
+
+export interface GddSeasonSeries {
+  year: number;
+  totalGdd: number;
+  daysWithData: number;
+  points: { doy: number; cumulativeGdd: number }[];
+}
+
+export interface GddSummary {
+  year: number;
+  baseTempF: number;
+  totalGdd: number;
+  daysWithData: number;
+  comparisonYear: number | null;
+  /** Difference in cumulative GDD vs comparisonYear through the same day of year. */
+  paceDeltaGdd: number | null;
+  /** GDD accumulated from Jan 1 through the year's first harvest date (if any). */
+  gddToFirstHarvest: number | null;
+  seriesByYear: GddSeasonSeries[];
+}
+
+export interface ChillHoursSummary {
+  /** Target growing season year (dormancy window Nov 1 of year-1 through Mar 31 of year). */
+  seasonYear: number;
+  /** Estimated hours between 32°F and 45°F using diurnal cosine curve from daily high/low. */
+  chillHours: number;
+  /** Days that contributed at least 1 chill hour. */
+  chillDays: number;
+  /** Number of dormancy-window days with both high and low temperature logged. */
+  daysWithData: number;
+  /** Human-readable dormancy span, e.g. "Nov 2025 – Mar 2026". */
+  windowLabel: string;
+}
+
+export interface FreezeToHarvestItem {
+  variety: string;
+  figArt: FigArtType;
+  firstHarvestDate: string;
+  daysAfterFreeze: number;
+  gddAfterFreeze: number | null;
+}
+
+export interface TempBandBucket {
+  id: 'cool' | 'warm' | 'hot' | 'scorching';
+  label: string;
+  harvestDays: number;
+  totalFigs: number;
+  avgFigsPerDay: number;
+}
+
+export interface RainImpactSummary {
+  dryDays: number;
+  dryAvgFigs: number;
+  rainyDays: number;
+  rainyAvgFigs: number;
+  postRainDays: number;
+  postRainAvgFigs: number;
+  wettestHarvestDay: { date: string; precipIn: number; count: number } | null;
+}
+
+export interface WeatherYieldInsights {
+  year: number;
+  weatherDaysInYear: number;
+  harvestDaysWithWeather: number;
+  lastSpringFreeze: string | null;
+  firstFallFreeze: string | null;
+  frostFreeDays: number | null;
+  totalGrowingPrecipIn: number;
+  warmestHarvestDay: { date: string; tempHighF: number; count: number } | null;
+  freezeToFirstFig: FreezeToHarvestItem[];
+  tempBands: TempBandBucket[];
+  peakTempBand: TempBandBucket | null;
+  rainImpact: RainImpactSummary;
+}
+
+export interface SeasonWrappedSummary {
+  year: number | 'all';
+  totalFigs: number;
+  harvestDays: number;
+  treesHarvested: number;
+  varietiesHarvested: number;
+  inGroundFigs: number;
+  containerFigs: number;
+  mvpTree: {
+    treeId: string;
+    name: string;
+    variety: string;
+    count: number;
+    figArt: FigArtType;
+  } | null;
+  bestDay: { date: string; count: number } | null;
+  busiestWeek: { startDate: string; endDate: string; count: number } | null;
+  firstPickDate: string | null;
+  lastPickDate: string | null;
+  seasonSpanDays: number;
+  longestStreakDays: number;
+  cuttingsGiven: number;
+  cuttingsReceived: number;
+  statesReached: number;
+  seasonGdd: number | null;
+  chillHours: number | null;
+  yoyComparison: { priorYear: number; priorTotal: number; delta: number; deltaPct: number | null } | null;
+}

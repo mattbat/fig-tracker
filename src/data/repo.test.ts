@@ -3,12 +3,15 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { db, FigTrackerDB } from './db';
 import {
   addFigSpot,
+  addPhoto,
   addTree,
   addTreeEvent,
   adjustDailyHarvest,
   archiveTree,
   clearGardenLocation,
   deleteFigSpot,
+  deletePhoto,
+  deletePhotosForTarget,
   deleteTree,
   deleteTreeEvent,
   reorderTrees,
@@ -20,6 +23,7 @@ import {
   saveWeatherBatch,
   setDailyHarvest,
   updateFigSpot,
+  updatePhoto,
   updateTree,
 } from './repo';
 
@@ -33,6 +37,7 @@ describe('repo', () => {
       db.weather.clear(),
       db.locations.clear(),
       db.figSpots.clear(),
+      db.photos.clear(),
     ]);
   });
 
@@ -117,6 +122,89 @@ describe('repo', () => {
 
     await deleteFigSpot(spot.id);
     expect(await db.figSpots.get(spot.id)).toBeUndefined();
+  });
+
+  it('adds, updates, deletes local photos and cascades deletion with trees and fig spots', async () => {
+    const t = await addTree({ name: 'Black Mission', variety: 'Black Mission', placement: 'in-ground', figArt: 'dark-berry', origin: 'purchased' });
+    const p1 = await addPhoto({
+      targetType: 'tree',
+      targetId: t.id,
+      dataUrl: 'data:image/jpeg;base64,/9j/4AAQ',
+      caption: 'Ripe cluster',
+      takenDate: '2026-08-10',
+    });
+    expect(p1.id).toMatch(/^photo_/);
+    await updatePhoto(p1.id, { caption: 'Updated cluster' });
+    expect((await db.photos.get(p1.id))?.caption).toBe('Updated cluster');
+
+    const p2 = await addPhoto({ targetType: 'tree', targetId: t.id, dataUrl: 'data:image/jpeg;base64,/9j/BBBB' });
+    await deletePhoto(p2.id);
+    expect(await db.photos.count()).toBe(1);
+
+    await deleteTree(t.id);
+    expect(await db.photos.count()).toBe(0);
+
+    const spot = await addFigSpot({
+      name: 'Creek Fig',
+      location: { label: 'Austin, TX', state: 'TX', latitude: 30.27, longitude: -97.74 },
+    });
+    await addPhoto({ targetType: 'spot', targetId: spot.id, dataUrl: 'data:image/jpeg;base64,/9j/CCCC' });
+    await addPhoto({ targetType: 'spot', targetId: spot.id, dataUrl: 'data:image/jpeg;base64,/9j/DDDD' });
+    await deletePhotosForTarget('spot', spot.id);
+    expect(await db.photos.count()).toBe(0);
+
+    await addPhoto({ targetType: 'spot', targetId: spot.id, dataUrl: 'data:image/jpeg;base64,/9j/EEEE' });
+    await deleteFigSpot(spot.id);
+    expect(await db.photos.count()).toBe(0);
+  });
+
+  it('migrates cleanly from Dexie schema v2 to v3 while preserving existing trees and fig spots', async () => {
+    const dbName = `fig-tracker-mig-v3-${Date.now()}`;
+    const v2 = new Dexie(dbName);
+    v2.version(1).stores({
+      trees: 'id, status, sortOrder, variety, placement',
+      harvests: 'id, treeId, date, [treeId+date]',
+      events: 'id, treeId, date, type',
+      seasonNotes: 'year',
+      weather: 'date',
+      locations: 'id',
+    });
+    v2.version(2).stores({
+      trees: 'id, status, sortOrder, variety, placement',
+      harvests: 'id, treeId, date, [treeId+date]',
+      events: 'id, treeId, date, type',
+      seasonNotes: 'year',
+      weather: 'date',
+      locations: 'id',
+      figSpots: 'id, name, visitedDate',
+    });
+    await v2.open();
+    await v2.table('figSpots').put({
+      id: 'spot_v2',
+      name: 'Historic Courthouse Fig',
+      location: { label: 'Waco, TX', state: 'TX', latitude: 31.55, longitude: -97.14 },
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    });
+    v2.close();
+
+    const v3 = new FigTrackerDB(dbName);
+    await v3.open();
+    try {
+      expect((await v3.figSpots.get('spot_v2'))?.name).toBe('Historic Courthouse Fig');
+      await v3.photos.put({
+        id: 'photo_v3',
+        targetType: 'spot',
+        targetId: 'spot_v2',
+        dataUrl: 'data:image/jpeg;base64,/9j/test',
+        createdAt: '2026-02-01T00:00:00Z',
+        updatedAt: '2026-02-01T00:00:00Z',
+      });
+      expect(await v3.photos.count()).toBe(1);
+    } finally {
+      v3.close();
+      await Dexie.delete(dbName);
+    }
   });
 
   it('migrates cleanly from Dexie schema v1 to v2 while preserving existing data', async () => {

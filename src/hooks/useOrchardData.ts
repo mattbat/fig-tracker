@@ -8,6 +8,7 @@ import type {
   FigSpot,
   GardenLocation,
   HarvestEntry,
+  OrchardPhoto,
   SeasonNote,
   Tree,
   TreeEvent,
@@ -25,6 +26,9 @@ export interface OrchardData {
   weatherByDate: Map<string, DailyWeather>;
   location: GardenLocation | null;
   figSpots: FigSpot[];
+  photos: OrchardPhoto[];
+  photosByTreeId: Map<string, OrchardPhoto[]>;
+  photosBySpotId: Map<string, OrchardPhoto[]>;
   enriched: EnrichedHarvest[];
 }
 
@@ -34,10 +38,11 @@ const EMPTY_EVENTS: TreeEvent[] = [];
 const EMPTY_NOTES: SeasonNote[] = [];
 const EMPTY_WEATHER: DailyWeather[] = [];
 const EMPTY_SPOTS: FigSpot[] = [];
+const EMPTY_PHOTOS: OrchardPhoto[] = [];
 
 export function useOrchardData(): OrchardData {
   const snapshot = useLiveQuery(async () => {
-    const [trees, harvests, events, seasonNotes, weather, location, figSpots] = await Promise.all([
+    const [trees, harvests, events, seasonNotes, weather, location, figSpots, photos] = await Promise.all([
       db.trees.toArray(),
       db.harvests.toArray(),
       db.events.toArray(),
@@ -45,8 +50,9 @@ export function useOrchardData(): OrchardData {
       db.weather.toArray(),
       db.locations.get('primary'),
       db.figSpots.toArray(),
+      db.photos.toArray(),
     ]);
-    return { trees, harvests, events, seasonNotes, weather, location: location ?? null, figSpots };
+    return { trees, harvests, events, seasonNotes, weather, location: location ?? null, figSpots, photos };
   }, []);
 
   const trees = useMemo(
@@ -70,6 +76,24 @@ export function useOrchardData(): OrchardData {
         : EMPTY_SPOTS,
     [snapshot],
   );
+  const photos = useMemo(
+    () =>
+      snapshot
+        ? [...snapshot.photos].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))
+        : EMPTY_PHOTOS,
+    [snapshot],
+  );
+  const { photosByTreeId, photosBySpotId } = useMemo(() => {
+    const treeMap = new Map<string, OrchardPhoto[]>();
+    const spotMap = new Map<string, OrchardPhoto[]>();
+    for (const p of photos) {
+      const map = p.targetType === 'tree' ? treeMap : spotMap;
+      const list = map.get(p.targetId);
+      if (list) list.push(p);
+      else map.set(p.targetId, [p]);
+    }
+    return { photosByTreeId: treeMap, photosBySpotId: spotMap };
+  }, [photos]);
   const enriched = useMemo(() => enrichHarvests(trees, harvests, events), [trees, harvests, events]);
 
   return {
@@ -84,6 +108,9 @@ export function useOrchardData(): OrchardData {
     weatherByDate,
     location: snapshot?.location ?? null,
     figSpots,
+    photos,
+    photosByTreeId,
+    photosBySpotId,
     enriched,
   };
 }
