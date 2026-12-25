@@ -9,7 +9,15 @@ import {
   restoreBackup,
 } from './backup';
 import { db } from './db';
-import { addTree, addTreeEvent, saveDailyWeather, saveGardenLocation, saveSeasonNote, setDailyHarvest } from './repo';
+import {
+  addFigSpot,
+  addTree,
+  addTreeEvent,
+  saveDailyWeather,
+  saveGardenLocation,
+  saveSeasonNote,
+  setDailyHarvest,
+} from './repo';
 
 describe('backup & restore', () => {
   beforeEach(async () => {
@@ -20,20 +28,27 @@ describe('backup & restore', () => {
       db.seasonNotes.clear(),
       db.weather.clear(),
       db.locations.clear(),
+      db.figSpots.clear(),
     ]);
   });
 
-  it('round-trips full orchard data cleanly through JSON and CSV', async () => {
+  it('round-trips full orchard data including fig spots cleanly through JSON and CSV', async () => {
     const t = await addTree({ name: 'Celeste', variety: 'Celeste', placement: 'in-ground', figArt: 'purple-bronze', origin: 'purchased' });
     await setDailyHarvest(t.id, '2025-07-15', 12, 'Sweet, jammy');
     await addTreeEvent({ treeId: t.id, date: '2025-03-01', type: 'cutting-given', person: 'Jamie' });
     await saveSeasonNote(2025, 'Great July flush');
     await saveDailyWeather({ date: '2025-07-15', tempHighF: 91, tempLowF: 70, precipIn: 0, weatherCode: 0, fetchedAt: '2025-07-15T12:00:00Z' });
     await saveGardenLocation({ name: 'Backyard', latitude: 35.5, longitude: -97.5, timeZone: 'America/Chicago', source: 'coordinates' });
+    await addFigSpot({
+      name: 'Old Mission Tree',
+      location: { label: 'Yoakum, TX', city: 'Yoakum', state: 'TX', latitude: 29.2132, longitude: -96.9843 },
+      notes: 'Growing by country store',
+    });
 
     const backup = await createBackup();
     expect(backup.format).toBe(BACKUP_FORMAT);
     expect(backup.version).toBe(BACKUP_VERSION);
+    expect(backup.figSpots).toHaveLength(1);
     expect(backupFileName(backup)).toMatch(/^fig-tracker-backup-\d{4}-\d{2}-\d{2}\.json$/);
 
     const csv = await exportHarvestsCsv();
@@ -46,17 +61,24 @@ describe('backup & restore', () => {
 
     await db.trees.clear();
     await db.harvests.clear();
+    await db.figSpots.clear();
     const summary = await restoreBackup(parsed.backup, 'replace');
-    expect(summary).toEqual({ trees: 1, harvests: 1, events: 1, weather: 1 });
+    expect(summary).toEqual({ trees: 1, harvests: 1, events: 1, weather: 1, figSpots: 1 });
     expect(await db.trees.count()).toBe(1);
     expect(await db.harvests.count()).toBe(1);
+    expect(await db.figSpots.count()).toBe(1);
     expect((await db.locations.get('primary'))?.name).toBe('Backyard');
   });
 
-  it('rejects malformed or incompatible backup files without touching data', () => {
+  it('accepts version 1 backups without figSpots and rejects malformed files', () => {
+    const v1 = parseBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 1, trees: [] }));
+    expect(v1.ok).toBe(true);
+    if (v1.ok) expect(v1.backup.figSpots).toEqual([]);
+
     expect(parseBackup('not json').ok).toBe(false);
     expect(parseBackup(JSON.stringify({ format: 'wrong', version: 1 })).ok).toBe(false);
     expect(parseBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 99 })).ok).toBe(false);
     expect(parseBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 1, trees: [{ id: '' }] })).ok).toBe(false);
+    expect(parseBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 2, figSpots: [{ id: 's1', name: '' }] })).ok).toBe(false);
   });
 });

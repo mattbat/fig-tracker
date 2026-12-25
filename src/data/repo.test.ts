@@ -1,11 +1,14 @@
+import Dexie from 'dexie';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { db } from './db';
+import { db, FigTrackerDB } from './db';
 import {
+  addFigSpot,
   addTree,
   addTreeEvent,
   adjustDailyHarvest,
   archiveTree,
   clearGardenLocation,
+  deleteFigSpot,
   deleteTree,
   deleteTreeEvent,
   reorderTrees,
@@ -16,6 +19,7 @@ import {
   saveSeasonNote,
   saveWeatherBatch,
   setDailyHarvest,
+  updateFigSpot,
   updateTree,
 } from './repo';
 
@@ -28,6 +32,7 @@ describe('repo', () => {
       db.seasonNotes.clear(),
       db.weather.clear(),
       db.locations.clear(),
+      db.figSpots.clear(),
     ]);
   });
 
@@ -93,5 +98,68 @@ describe('repo', () => {
     expect(loc.id).toBe('primary');
     await clearGardenLocation();
     expect(await db.locations.get('primary')).toBeUndefined();
+  });
+
+  it('adds, updates, and deletes fig spots', async () => {
+    const spot = await addFigSpot({
+      name: 'River Trail Fig',
+      location: { label: 'Glen Rose, TX', city: 'Glen Rose', state: 'TX', latitude: 32.2305, longitude: -97.7549 },
+      variety: 'Unknown dark berry',
+      visitedDate: '2026-08-12',
+      notes: 'Huge tree near the stone bridge',
+      googleMapsUrl: 'https://maps.google.com/?q=32.2305,-97.7549',
+    });
+    expect(spot.id).toMatch(/^spot_/);
+    expect((await db.figSpots.get(spot.id))?.notes).toBe('Huge tree near the stone bridge');
+
+    await updateFigSpot(spot.id, { notes: 'Ripe in late August, very sweet' });
+    expect((await db.figSpots.get(spot.id))?.notes).toBe('Ripe in late August, very sweet');
+
+    await deleteFigSpot(spot.id);
+    expect(await db.figSpots.get(spot.id)).toBeUndefined();
+  });
+
+  it('migrates cleanly from Dexie schema v1 to v2 while preserving existing data', async () => {
+    const dbName = `fig-tracker-mig-${Date.now()}`;
+    const v1 = new Dexie(dbName);
+    v1.version(1).stores({
+      trees: 'id, status, sortOrder, variety, placement',
+      harvests: 'id, treeId, date, [treeId+date]',
+      events: 'id, treeId, date, type',
+      seasonNotes: 'year',
+      weather: 'date',
+      locations: 'id',
+    });
+    await v1.open();
+    await v1.table('trees').put({
+      id: 'tree_legacy',
+      name: 'Legacy Celeste',
+      variety: 'Celeste',
+      placement: 'in-ground',
+      figArt: 'purple-bronze',
+      origin: 'purchased',
+      sortOrder: 0,
+      status: 'active',
+      createdAt: '2025-01-01T00:00:00Z',
+      updatedAt: '2025-01-01T00:00:00Z',
+    });
+    v1.close();
+
+    const v2 = new FigTrackerDB(dbName);
+    await v2.open();
+    try {
+      expect((await v2.trees.get('tree_legacy'))?.name).toBe('Legacy Celeste');
+      await v2.figSpots.put({
+        id: 'spot_1',
+        name: 'Park Fig',
+        location: { label: 'Austin, TX', state: 'TX', latitude: 30.27, longitude: -97.74 },
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      });
+      expect(await v2.figSpots.count()).toBe(1);
+    } finally {
+      v2.close();
+      await Dexie.delete(dbName);
+    }
   });
 });

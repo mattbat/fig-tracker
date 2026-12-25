@@ -1,4 +1,4 @@
-import type { CuttingRecord, GardenLocation } from './types';
+import type { CuttingRecord, FigSpot, GardenLocation } from './types';
 
 export interface UsStateInfo {
   code: string;
@@ -231,4 +231,20 @@ export function computeCuttingsGeoStats(
     farthestReceived,
     totalMiles,
   };
+}
+
+/** Returns a safe http(s) Google Maps URL for navigating to a fig spot. */
+export function googleMapsUrlForSpot(spot: Pick<FigSpot, 'location' | 'googleMapsUrl'>): string {
+  const custom = spot.googleMapsUrl?.trim();
+  if (custom && /^https?:\/\//i.test(custom)) return custom;
+  return `https://www.google.com/maps/search/?api=1&query=${spot.location.latitude},${spot.location.longitude}`;
+}
+
+/** Great-circle distance from the Home Orchard to a fig spot in miles. */
+export function spotDistanceMiles(
+  spot: Pick<FigSpot, 'location'>,
+  home: Pick<GardenLocation, 'latitude' | 'longitude'> | null,
+): number | undefined {
+  if (!home) return undefined;
+  return haversineMiles(home.latitude, home.longitude, spot.location.latitude, spot.location.longitude);
 }

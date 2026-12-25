@@ -37,6 +37,17 @@ test('full orchard workflow: add trees, log figs, view stats, share card, and ba
   await expect(page.getByText('0 / 50', { exact: true })).toBeVisible();
   const cuttingsFits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(cuttingsFits).toBe(true);
+  // Check Fig Spots view and Add Spot sheet fit cleanly on mobile
+  await page.getByRole('radio', { name: 'Fig Spots (0)' }).click();
+  await expect(page.getByText('No fig spots saved yet')).toBeVisible();
+  await page.getByRole('button', { name: '+ Add Your First Fig Spot' }).click();
+  await expect(page.getByRole('heading', { name: 'Add Fig Spot' })).toBeVisible();
+  const spotSheetFits = await page.evaluate(() => {
+    const body = document.querySelector('.sheet-body');
+    return !!body && body.scrollWidth <= body.clientWidth + 1;
+  });
+  expect(spotSheetFits).toBe(true);
+  await page.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('button', { name: 'Orchard', exact: true }).click();
   await page.getByText('Celeste').click();
   await expect(page.getByText('Tree History & Care Log')).toBeVisible();

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
 import { applyPrivacyPrecision, reverseGeocodePin, searchCuttingAddresses } from '../data/geocoding';
-import { isOnline, NeedsConnection } from '../data/weather';
+import { currentPosition, isOnline, NeedsConnection } from '../data/weather';
 import { normalizeUsState, US_STATES } from '../engine/cuttingsGeo';
 import type { CuttingLocation, GardenLocation } from '../engine/types';
 
@@ -10,14 +10,20 @@ export function CuttingLocationPicker({
   value,
   homeLocation,
   onChange,
+  defaultPrivacyMode = true,
+  title = 'Geographic Location (optional)',
+  showGps = false,
 }: {
   value: CuttingLocation | undefined;
   homeLocation?: GardenLocation | null;
   onChange: (next: CuttingLocation | undefined) => void;
+  defaultPrivacyMode?: boolean;
+  title?: string;
+  showGps?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CuttingLocation[] | null>(null);
-  const [privacyMode, setPrivacyMode] = useState(true);
+  const [privacyMode, setPrivacyMode] = useState(defaultPrivacyMode);
   const [mapOpen, setMapOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -61,11 +67,25 @@ export function CuttingLocationPicker({
     }
   };
 
+  const handleUseGps = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const pos = await currentPosition();
+      const resolved = await reverseGeocodePin(pos.latitude, pos.longitude);
+      onChange(applyPrivacyPrecision(resolved, privacyMode));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not get current location.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="card stack" style={{ padding: 12, background: 'var(--card-warm)' }}>
       <div className="row-between">
         <span className="field-label" style={{ color: 'var(--plum)' }}>
-          Geographic Location (optional)
+          {title}
         </span>
         {value && (
           <button
@@ -77,6 +97,17 @@ export function CuttingLocationPicker({
           </button>
         )}
       </div>
+
+      {showGps && (
+        <button
+          type="button"
+          className="btn btn-sm btn-olive btn-wide"
+          disabled={busy}
+          onClick={() => void handleUseGps()}
+        >
+          {busy ? 'Locating…' : '📍 Use My Current Location'}
+        </button>
+      )}
 
       {value && (
         <div className="callout" style={{ margin: 0, background: '#fffdf8' }}>

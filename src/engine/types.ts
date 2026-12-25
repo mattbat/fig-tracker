@@ -210,3 +210,22 @@ export interface CuttingRecord {
   distanceMiles?: number;
   notes?: string;
 }
+
+/** A standalone fig tree sighting / point of interest (not tied to a cutting exchange). */
+export interface FigSpot {
+  id: string;
+  /** Place or sighting name (e.g., "Botanical Garden South Wall"). */
+  name: string;
+  /** Geographic coordinates and human-readable location label. */
+  location: CuttingLocation;
+  /** Optional known or guessed fig variety at this spot. */
+  variety?: string;
+  /** Optional YYYY-MM-DD date spotted or last visited. */
+  visitedDate?: string;
+  /** Personal notes about the fig tree(s) at this spot. */
+  notes?: string;
+  /** Optional Google Maps URL for navigation. */
+  googleMapsUrl?: string;
+  createdAt: string;
+  updatedAt: string;
+}
