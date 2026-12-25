@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ForecastAlertStrip } from '../components/ForecastAlertStrip';
 import { EmptyState, FigPortrait, PlacementBadge, Segmented, Sheet, TopBar } from '../components/ui';
 import {
   adjustDailyHarvest,
@@ -10,6 +11,7 @@ import {
 import { describeWeatherCode, fetchDailyWeatherRange, isOnline } from '../data/weather';
 import { formatDisplayDate, harvestId, shiftIsoDate, todayIso } from '../engine/dates';
 import type { HarvestEntry, Placement, Tree } from '../engine/types';
+import { computeSeasonPace } from '../engine/weatherInsights';
 import type { OrchardData } from '../hooks/useOrchardData';
 
 interface UndoAction {
@@ -95,6 +97,16 @@ export function HarvestScreen({
     for (const h of dayHarvestMap.values()) sum += h.count;
     return sum;
   }, [dayHarvestMap]);
+
+  const seasonPace = useMemo(
+    () => computeSeasonPace(data.enriched, selectedDate),
+    [data.enriched, selectedDate],
+  );
+
+  const hasRecentHarvests = useMemo(() => {
+    const cutoff = shiftIsoDate(today, -14);
+    return data.harvests.some((h) => h.date >= cutoff && h.date <= today && h.count > 0);
+  }, [data.harvests, today]);
 
   const orderedActiveTrees = useMemo(() => {
     if (!dragOrder) return data.activeTrees;
@@ -335,7 +347,37 @@ export function HarvestScreen({
             </button>
           </div>
         )}
+        {(seasonPace.seasonToDate > 0 || (seasonPace.comparisonYear !== null && (seasonPace.priorSeasonToDate ?? 0) > 0)) && (
+          <div className="basket-pace" aria-label="Live season pace">
+            <div className="basket-pace-row">
+              <span>
+                <strong>{seasonPace.year} season:</strong> {seasonPace.seasonToDate.toLocaleString()} fig
+                {seasonPace.seasonToDate === 1 ? '' : 's'}
+              </span>
+              {seasonPace.comparisonYear !== null && seasonPace.delta !== null && (
+                <span className={seasonPace.delta >= 0 ? 'pace-pill pace-ahead' : 'pace-pill pace-behind'}>
+                  {seasonPace.delta >= 0 ? `+${seasonPace.delta.toLocaleString()}` : `−${Math.abs(seasonPace.delta).toLocaleString()}`} vs.{' '}
+                  {seasonPace.comparisonYear} pace
+                </span>
+              )}
+            </div>
+            {seasonPace.comparisonYear !== null && seasonPace.onThisDayPrior > 0 && (
+              <div className="basket-pace-sub">
+                On {formatDisplayDate(selectedDate, false)}, {seasonPace.comparisonYear}: {seasonPace.onThisDayPrior.toLocaleString()} fig
+                {seasonPace.onThisDayPrior === 1 ? '' : 's'}
+                {seasonPace.onThisDayPriorTopTree ? ` (${seasonPace.onThisDayPriorTopTree} led)` : ''}
+              </div>
+            )}
+          </div>
+        )}
       </section>
+
+      {/* 7-Day Forecast & Frost / Freeze / Rain-Split Alerts */}
+      <ForecastAlertStrip
+        location={data.location}
+        hasActiveHarvests={hasRecentHarvests}
+        referenceDate={today}
+      />
 
       {data.activeTrees.length === 0 ? (
         <EmptyState
@@ -417,7 +459,12 @@ export function HarvestScreen({
                       aria-label={`Open ${tree.name}`}
                       onClick={() => onOpenTree(tree.id)}
                     >
-                      <FigPortrait art={tree.figArt} size={52} alt={tree.name} />
+                      <FigPortrait
+                        art={tree.figArt}
+                        photoUrl={data.photosByTreeId.get(tree.id)?.[0]?.dataUrl}
+                        size={52}
+                        alt={tree.name}
+                      />
                     </button>
                     <div className="harvest-row-info" onClick={() => onOpenTree(tree.id)} style={{ cursor: 'pointer' }}>
                       <h3 className="harvest-tree-name">{tree.name}</h3>

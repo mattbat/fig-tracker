@@ -7,6 +7,8 @@ import type {
   GardenLocation,
   HarvestEntry,
   LocationSource,
+  OrchardPhoto,
+  PhotoTargetType,
   Placement,
   SeasonNote,
   Tree,
@@ -85,10 +87,11 @@ export async function restoreTree(id: string): Promise<void> {
 }
 
 export async function deleteTree(id: string): Promise<void> {
-  await db.transaction('rw', [db.trees, db.harvests, db.events], async () => {
+  await db.transaction('rw', [db.trees, db.harvests, db.events, db.photos], async () => {
     await db.trees.delete(id);
     await db.harvests.where('treeId').equals(id).delete();
     await db.events.where('treeId').equals(id).delete();
+    await db.photos.where('[targetType+targetId]').equals(['tree', id]).delete();
   });
 }
 
@@ -298,5 +301,47 @@ export async function updateFigSpot(id: string, patch: Partial<Omit<FigSpot, 'id
 }
 
 export async function deleteFigSpot(id: string): Promise<void> {
-  await db.figSpots.delete(id);
+  await db.transaction('rw', [db.figSpots, db.photos], async () => {
+    await db.figSpots.delete(id);
+    await db.photos.where('[targetType+targetId]').equals(['spot', id]).delete();
+  });
+}
+
+export interface NewPhotoInput {
+  targetType: PhotoTargetType;
+  targetId: string;
+  dataUrl: string;
+  caption?: string;
+  takenDate?: string;
+}
+
+export async function addPhoto(input: NewPhotoInput): Promise<OrchardPhoto> {
+  const now = new Date().toISOString();
+  const photo: OrchardPhoto = {
+    id: makeId('photo'),
+    targetType: input.targetType,
+    targetId: input.targetId,
+    dataUrl: input.dataUrl,
+    ...(input.caption?.trim() ? { caption: input.caption.trim() } : {}),
+    ...(input.takenDate && isValidIsoDate(input.takenDate) ? { takenDate: input.takenDate } : {}),
+    createdAt: now,
+    updatedAt: now,
+  };
+  await db.photos.put(photo);
+  return photo;
+}
+
+export async function updatePhoto(
+  id: string,
+  patch: Partial<Pick<OrchardPhoto, 'caption' | 'takenDate' | 'dataUrl'>>,
+): Promise<void> {
+  await db.photos.update(id, { ...patch, updatedAt: new Date().toISOString() });
+}
+
+export async function deletePhoto(id: string): Promise<void> {
+  await db.photos.delete(id);
+}
+
+export async function deletePhotosForTarget(targetType: PhotoTargetType, targetId: string): Promise<void> {
+  await db.photos.where('[targetType+targetId]').equals([targetType, targetId]).delete();
 }

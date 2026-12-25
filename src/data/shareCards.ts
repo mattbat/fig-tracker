@@ -10,13 +10,23 @@ import {
 } from '../engine/analytics';
 import { computeCuttingsGeoStats } from '../engine/cuttingsGeo';
 import { formatDisplayDate, MONTH_SHORT } from '../engine/dates';
-import type { DailyWeather, EnrichedHarvest, FigArtType, GardenLocation, Tree, TreeEvent } from '../engine/types';
+import type {
+  DailyWeather,
+  EnrichedHarvest,
+  FigArtType,
+  GardenLocation,
+  OrchardPhoto,
+  Tree,
+  TreeEvent,
+} from '../engine/types';
+import { computeSeasonWrapped } from '../engine/weatherInsights';
 import { describeWeatherCode } from './weather';
 
 export type ShareCardKind =
   | { type: 'daily'; date: string }
   | { type: 'season'; year: number | 'all' }
-  | { type: 'tree'; treeId: string; creditPerson?: string }
+  | { type: 'wrapped'; year: number | 'all' }
+  | { type: 'tree'; treeId: string; creditPerson?: string; usePhoto?: boolean }
   | { type: 'cuttings' };
 
 const W = 1080;
@@ -115,7 +125,12 @@ async function drawImageBadge(ctx: CanvasRenderingContext2D, src: string, cx: nu
   ctx.fill();
   ctx.clip();
   if (img) {
-    ctx.drawImage(img, cx - size / 2, cy - size / 2, size, size);
+    const iw = img.naturalWidth || img.width || size;
+    const ih = img.naturalHeight || img.height || size;
+    const scale = Math.max(size / iw, size / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    ctx.drawImage(img, cx - dw / 2, cy - dh / 2, dw, dh);
   }
   ctx.restore();
   drawRoundedRect(ctx, cx - size / 2, cy - size / 2, size, size, 32);
@@ -152,6 +167,8 @@ export async function renderShareCardPng(
     trees,
     enriched,
     events = [],
+    weather = [],
+    photos = [],
     location = null,
     weatherByDate,
     caption,
@@ -159,6 +176,8 @@ export async function renderShareCardPng(
     trees: readonly Tree[];
     enriched: readonly EnrichedHarvest[];
     events?: readonly TreeEvent[];
+    weather?: readonly DailyWeather[];
+    photos?: readonly OrchardPhoto[];
     location?: GardenLocation | null;
     weatherByDate: Map<string, DailyWeather>;
     caption?: string;
@@ -169,6 +188,9 @@ export async function renderShareCardPng(
   canvas.height = H;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Could not initialize image canvas.');
+
+  const primaryTreePhoto = (treeId: string): string | undefined =>
+    photos.find((p) => p.targetType === 'tree' && p.targetId === treeId)?.dataUrl;
 
   let filename: string;
 
@@ -330,6 +352,207 @@ export async function renderShareCardPng(
       ctx.fillText(`“${caption.trim().slice(0, 64)}”`, W / 2, 1222);
     }
     filename = `fig-season-${kind.year}.png`;
+  } else if (kind.type === 'wrapped') {
+    // Celebratory dark-plum & warm-gold End-of-Season "Fig Wrapped" Poster
+    const wrapped = computeSeasonWrapped(kind.year, trees, enriched, events, weather, location);
+
+    // Rich fig-plum gradient background
+    const grad = ctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, '#2B1428');
+    grad.addColorStop(0.5, '#3F1F3A');
+    grad.addColorStop(1, '#5B2D47');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle warm radial glow behind hero
+    const glow = ctx.createRadialGradient(W / 2, 340, 40, W / 2, 340, 440);
+    glow.addColorStop(0, 'rgba(201, 146, 59, 0.22)');
+    glow.addColorStop(1, 'rgba(201, 146, 59, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // Gold decorative border
+    drawRoundedRect(ctx, 44, 44, W - 88, H - 88, 36);
+    ctx.strokeStyle = 'rgba(232, 189, 114, 0.42)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    drawRoundedRect(ctx, 58, 58, W - 116, H - 116, 28);
+    ctx.strokeStyle = 'rgba(248, 241, 227, 0.16)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Header
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#E8BD72';
+    ctx.font = '700 24px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(kind.year === 'all' ? 'ORCHARD ALL-TIME EDITION' : `${kind.year} ORCHARD YEAR IN REVIEW`, W / 2, 126);
+
+    ctx.fillStyle = '#FBF6EB';
+    ctx.font = '700 66px Georgia, "Palatino Linotype", serif';
+    ctx.fillText(kind.year === 'all' ? 'Fig Wrapped' : `${kind.year} Fig Wrapped`, W / 2, 200);
+
+    // Big hero fig count + YoY badge
+    ctx.fillStyle = '#F3CFA0';
+    ctx.font = '700 84px Georgia, "Palatino Linotype", serif';
+    ctx.fillText(`${wrapped.totalFigs.toLocaleString()} Figs`, W / 2, 304);
+
+    const subBits = [
+      `${wrapped.harvestDays} harvest day${wrapped.harvestDays === 1 ? '' : 's'}`,
+      `${wrapped.treesHarvested} tree${wrapped.treesHarvested === 1 ? '' : 's'}`,
+    ];
+    if (wrapped.yoyComparison) {
+      const sign = wrapped.yoyComparison.delta >= 0 ? '+' : '−';
+      const pctText =
+        wrapped.yoyComparison.deltaPct !== null
+          ? `${sign}${Math.abs(wrapped.yoyComparison.deltaPct)}%`
+          : `${sign}${Math.abs(wrapped.yoyComparison.delta)}`;
+      subBits.push(`${pctText} vs. ${wrapped.yoyComparison.priorYear}`);
+    }
+    ctx.fillStyle = 'rgba(248, 241, 227, 0.85)';
+    ctx.font = '500 26px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(subBits.join('  ·  '), W / 2, 354);
+
+    // MVP Tree Spotlight Panel
+    const mvpY = 398;
+    const mvpH = 210;
+    drawRoundedRect(ctx, 96, mvpY, W - 192, mvpH, 28);
+    ctx.fillStyle = 'rgba(253, 249, 240, 0.11)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(232, 189, 114, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    if (wrapped.mvpTree) {
+      const mvpPhoto = primaryTreePhoto(wrapped.mvpTree.treeId);
+      await drawImageBadge(ctx, mvpPhoto || figArtUrl(wrapped.mvpTree.figArt), 208, mvpY + mvpH / 2, 152);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#E8BD72';
+      ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText('★ ORCHARD MVP TREE', 312, mvpY + 58);
+
+      ctx.fillStyle = '#FBF6EB';
+      ctx.font = '700 40px Georgia, serif';
+      ctx.fillText(wrapped.mvpTree.name.slice(0, 22), 312, mvpY + 112);
+
+      const mvpShare = wrapped.totalFigs > 0 ? Math.round((wrapped.mvpTree.count / wrapped.totalFigs) * 100) : 0;
+      ctx.fillStyle = 'rgba(248, 241, 227, 0.86)';
+      ctx.font = '500 25px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText(
+        `${wrapped.mvpTree.count.toLocaleString()} figs (${mvpShare}% of orchard)${wrapped.mvpTree.name !== wrapped.mvpTree.variety ? ` · ${wrapped.mvpTree.variety}` : ''}`,
+        312,
+        mvpY + 158,
+      );
+    } else {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(248, 241, 227, 0.78)';
+      ctx.font = 'italic 28px Georgia, serif';
+      ctx.fillText('Log harvests to crown your MVP tree', W / 2, mvpY + mvpH / 2 + 10);
+    }
+
+    // 2×3 Season Highlights Grid
+    const tileCards: { label: string; value: string; detail: string }[] = [
+      {
+        label: 'Busiest Week',
+        value: wrapped.busiestWeek ? `${wrapped.busiestWeek.count.toLocaleString()} figs` : '—',
+        detail: wrapped.busiestWeek
+          ? `${formatDisplayDate(wrapped.busiestWeek.startDate, false)} – ${formatDisplayDate(wrapped.busiestWeek.endDate, false)}`
+          : 'No picks yet',
+      },
+      {
+        label: 'Best Single Day',
+        value: wrapped.bestDay ? `${wrapped.bestDay.count.toLocaleString()} figs` : '—',
+        detail: wrapped.bestDay ? formatDisplayDate(wrapped.bestDay.date, false) : '—',
+      },
+      {
+        label: 'Season Window',
+        value: wrapped.seasonSpanDays > 0 ? `${wrapped.seasonSpanDays} days` : '—',
+        detail:
+          wrapped.firstPickDate && wrapped.lastPickDate
+            ? `${formatDisplayDate(wrapped.firstPickDate, false)} → ${formatDisplayDate(wrapped.lastPickDate, false)}`
+            : '—',
+      },
+      {
+        label: 'Longest Streak',
+        value: wrapped.longestStreakDays > 0 ? `${wrapped.longestStreakDays} day${wrapped.longestStreakDays === 1 ? '' : 's'}` : '—',
+        detail: 'Consecutive pick days',
+      },
+      {
+        label: 'Varieties Picked',
+        value: String(wrapped.varietiesHarvested),
+        detail: `${wrapped.inGroundFigs.toLocaleString()} ground · ${wrapped.containerFigs.toLocaleString()} pot`,
+      },
+      wrapped.cuttingsGiven + wrapped.cuttingsReceived > 0
+        ? {
+            label: 'Cuttings Shared',
+            value: `${wrapped.cuttingsGiven + wrapped.cuttingsReceived} sticks`,
+            detail:
+              wrapped.statesReached > 0
+                ? `${wrapped.cuttingsGiven} given · ${wrapped.statesReached} state${wrapped.statesReached === 1 ? '' : 's'}`
+                : `${wrapped.cuttingsGiven} given · ${wrapped.cuttingsReceived} rec’d`,
+          }
+        : wrapped.seasonGdd !== null
+          ? {
+              label: 'Season Heat (GDD)',
+              value: wrapped.seasonGdd.toLocaleString(),
+              detail:
+                wrapped.chillHours !== null ? `${wrapped.chillHours.toLocaleString()} winter chill hrs` : 'Base 50°F heat units',
+            }
+          : {
+              label: 'Daily Average',
+              value: wrapped.harvestDays > 0 ? `${(wrapped.totalFigs / wrapped.harvestDays).toFixed(1)} figs` : '—',
+              detail: 'Per harvest day',
+            },
+    ];
+
+    const gridTop = 640;
+    const colGap = 24;
+    const rowGap = 22;
+    const tileW = (W - 192 - colGap) / 2;
+    const tileH = 158;
+
+    tileCards.forEach((tile, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const tx = 96 + col * (tileW + colGap);
+      const ty = gridTop + row * (tileH + rowGap);
+
+      drawRoundedRect(ctx, tx, ty, tileW, tileH, 22);
+      ctx.fillStyle = 'rgba(253, 249, 240, 0.94)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(232, 189, 114, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#9C5E31';
+      ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText(tile.label.toUpperCase(), tx + 26, ty + 38);
+
+      ctx.fillStyle = '#3F1F3A';
+      ctx.font = '700 40px Georgia, serif';
+      ctx.fillText(tile.value, tx + 26, ty + 92);
+
+      ctx.fillStyle = '#6C5B4F';
+      ctx.font = '500 20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.fillText(tile.detail.slice(0, 32), tx + 26, ty + 132);
+    });
+
+    if (caption?.trim()) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#F3CFA0';
+      ctx.font = 'italic 26px Georgia, serif';
+      ctx.fillText(`“${caption.trim().slice(0, 64)}”`, W / 2, 1212);
+    }
+
+    // Footer
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(248, 241, 227, 0.58)';
+    ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('FIG TRACKER', W / 2, H - 84);
+
+    filename = `fig-wrapped-${kind.year}.png`;
   } else if (kind.type === 'tree') {
     const tree = trees.find((t) => t.id === kind.treeId);
     if (!tree) throw new Error('Tree not found.');
@@ -337,7 +560,8 @@ export async function renderShareCardPng(
     const sub = tree.name === tree.variety ? `${tree.placement === 'in-ground' ? 'In-Ground' : 'Container'} Tree` : `${tree.variety}  ·  ${tree.placement === 'in-ground' ? 'In-Ground' : 'Container'}`;
 
     drawParchmentFrame(ctx, 'Tree Spotlight', tree.name, sub);
-    await drawArtBadge(ctx, tree.figArt, W / 2, 478, 360);
+    const treePhoto = kind.usePhoto !== false ? primaryTreePhoto(tree.id) : undefined;
+    await drawImageBadge(ctx, treePhoto || figArtUrl(tree.figArt), W / 2, 478, 360);
 
     drawStatPill(ctx, 100, 704, 276, 132, 'Lifetime Figs', stats.totalFigs.toLocaleString());
     drawStatPill(ctx, 402, 704, 276, 132, 'Best Season', stats.bestYear ? `${stats.bestYear.count} (${stats.bestYear.year})` : '—');

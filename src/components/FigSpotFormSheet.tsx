@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { addFigSpot, deleteFigSpot, updateFigSpot } from '../data/repo';
+import { addFigSpot, addPhoto, deleteFigSpot, deletePhoto, updateFigSpot, updatePhoto } from '../data/repo';
 import { todayIso } from '../engine/dates';
-import type { CuttingLocation, FigSpot, GardenLocation } from '../engine/types';
+import type { CuttingLocation, FigSpot, GardenLocation, OrchardPhoto } from '../engine/types';
 import { CuttingLocationPicker } from './CuttingLocationPicker';
+import { PhotoPicker } from './PhotoPicker';
 import { Sheet } from './ui';
 
 /**
@@ -11,10 +12,12 @@ import { Sheet } from './ui';
 export function FigSpotFormSheet({
   homeLocation,
   editing,
+  initialPhoto,
   onClose,
 }: {
   homeLocation: GardenLocation | null;
   editing?: FigSpot;
+  initialPhoto?: OrchardPhoto;
   onClose: () => void;
 }) {
   const [name, setName] = useState(editing?.name ?? '');
@@ -23,6 +26,8 @@ export function FigSpotFormSheet({
   const [visitedDate, setVisitedDate] = useState(editing?.visitedDate ?? (editing ? '' : todayIso()));
   const [notes, setNotes] = useState(editing?.notes ?? '');
   const [googleMapsUrl, setGoogleMapsUrl] = useState(editing?.googleMapsUrl ?? '');
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(initialPhoto?.dataUrl ?? null);
+  const [photoChanged, setPhotoChanged] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
 
@@ -53,8 +58,16 @@ export function FigSpotFormSheet({
         notes: notes.trim() || undefined,
         googleMapsUrl: cleanUrl || undefined,
       });
+      if (photoChanged) {
+        if (photoDataUrl) {
+          if (initialPhoto) await updatePhoto(initialPhoto.id, { dataUrl: photoDataUrl });
+          else await addPhoto({ targetType: 'spot', targetId: editing.id, dataUrl: photoDataUrl, takenDate: visitedDate || todayIso() });
+        } else if (initialPhoto) {
+          await deletePhoto(initialPhoto.id);
+        }
+      }
     } else {
-      await addFigSpot({
+      const created = await addFigSpot({
         name: cleanName,
         location,
         variety: variety.trim() || undefined,
@@ -62,6 +75,9 @@ export function FigSpotFormSheet({
         notes: notes.trim() || undefined,
         googleMapsUrl: cleanUrl || undefined,
       });
+      if (photoDataUrl) {
+        await addPhoto({ targetType: 'spot', targetId: created.id, dataUrl: photoDataUrl, takenDate: visitedDate || todayIso() });
+      }
     }
     onClose();
   };
@@ -132,6 +148,19 @@ export function FigSpotFormSheet({
             onChange={(e) => setNotes(e.target.value)}
           />
         </label>
+
+        <PhotoPicker
+          label="Spot Photo (optional)"
+          previewUrl={photoDataUrl}
+          onSelect={(url) => {
+            setPhotoDataUrl(url);
+            setPhotoChanged(true);
+          }}
+          onClear={() => {
+            setPhotoDataUrl(null);
+            setPhotoChanged(true);
+          }}
+        />
 
         <label className="field">
           <span className="field-label">Google Maps Link (optional)</span>

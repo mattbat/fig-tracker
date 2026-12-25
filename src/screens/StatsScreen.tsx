@@ -13,7 +13,8 @@ import {
 } from '../components/Charts';
 import { EmptyState, FigPortrait, Section, Segmented, TopBar } from '../components/ui';
 import { exportAndShareChart, type ChartExportLegendItem } from '../data/exportChartImage';
-import { saveSeasonNote } from '../data/repo';
+import { saveSeasonNote, saveWeatherBatch } from '../data/repo';
+import { fetchFullSeasonWeather } from '../data/weather';
 import {
   availableYears,
   buildCumulativeByTree,
@@ -33,7 +34,13 @@ import {
   rankByVariety,
   totalCount,
 } from '../engine/analytics';
+import { formatDisplayDate } from '../engine/dates';
 import type { AnalyticsFilter, Placement } from '../engine/types';
+import {
+  computeChillHours,
+  computeGddSummary,
+  computeWeatherYieldInsights,
+} from '../engine/weatherInsights';
 import type { OrchardData } from '../hooks/useOrchardData';
 
 type FullScreenChartId = 'timeline' | 'heatmap' | 'yoy' | 'ripening';
@@ -72,6 +79,8 @@ export function StatsScreen({
   const [noteSaved, setNoteSaved] = useState(false);
   const [fullScreenChart, setFullScreenChart] = useState<FullScreenChartId | null>(null);
   const [fitMode, setFitMode] = useState<ChartFitMode>('wide');
+  const [syncingSeasonWx, setSyncingSeasonWx] = useState(false);
+  const [seasonWxMsg, setSeasonWxMsg] = useState('');
 
   const varieties = useMemo(() => [...new Set(data.trees.map((t) => t.variety))].sort(), [data.trees]);
 
@@ -102,10 +111,37 @@ export function StatsScreen({
   const treeRipening = useMemo(() => computeTreeRipeningWindows(filtered), [filtered]);
   const activeRipening = ripeningGroup === 'by-variety' ? varietyRipening : treeRipening;
   const freezeDates = useMemo(() => findFreezeDates(data.weather, heatmapYear), [data.weather, heatmapYear]);
+  const gddSummary = useMemo(
+    () => computeGddSummary(data.weather, allYearFiltered, heatmapYear),
+    [data.weather, allYearFiltered, heatmapYear],
+  );
+  const chillSummary = useMemo(
+    () => computeChillHours(data.weather, heatmapYear),
+    [data.weather, heatmapYear],
+  );
+  const weatherInsights = useMemo(
+    () => computeWeatherYieldInsights(allYearFiltered, data.weather, heatmapYear),
+    [allYearFiltered, data.weather, heatmapYear],
+  );
   const { records, milestones } = useMemo(
     () => computePersonalRecordsAndMilestones(filtered, data.trees),
     [filtered, data.trees],
   );
+
+  const handleSyncSeasonWeather = async () => {
+    if (!data.location || syncingSeasonWx) return;
+    setSyncingSeasonWx(true);
+    setSeasonWxMsg('');
+    try {
+      const rows = await fetchFullSeasonWeather(data.location, heatmapYear);
+      await saveWeatherBatch(rows);
+      setSeasonWxMsg(`Synced ${rows.length} weather days for ${heatmapYear} (including winter chill window).`);
+    } catch (e) {
+      setSeasonWxMsg(e instanceof Error ? e.message : 'Could not sync season weather.');
+    } finally {
+      setSyncingSeasonWx(false);
+    }
+  };
 
   const latestMilestone = useMemo(() => {
     const reached = milestones.filter((m) => m.reached);
@@ -555,6 +591,190 @@ export function StatsScreen({
                 </span>
               </div>
               <RipeningWindowChart windows={activeRipening} freezeDates={freezeDates} />
+            </div>
+          </Section>
+
+          {/* Climate, GDD, Chill Hours & Weather-to-Yield Insights */}
+          <Section
+            title={`Climate & Weather Insights · ${heatmapYear}`}
+            aside={
+              data.location ? (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-olive"
+                  disabled={syncingSeasonWx}
+                  onClick={() => void handleSyncSeasonWeather()}
+                >
+                  {syncingSeasonWx ? 'Syncing…' : 'Sync Full Season'}
+                </button>
+              ) : undefined
+            }
+          >
+            <div className="card stack">
+              {seasonWxMsg && (
+                <p className="callout" role="status" style={{ margin: 0 }}>
+                  {seasonWxMsg}
+                </p>
+              )}
+
+              {weatherInsights.weatherDaysInYear === 0 && chillSummary.daysWithData === 0 ? (
+                <p className="muted" style={{ margin: 0 }}>
+                  {data.location
+                    ? `Tap Sync Full Season to fetch daily temperatures and rainfall for ${heatmapYear} (and winter chill hours) from Open-Meteo.`
+                    : 'Set your orchard location in Settings to unlock Growing Degree Days (GDD), winter chill hours, and weather-to-yield insights.'}
+                </p>
+              ) : (
+                <>
+                  {/* GDD, Chill Hours, Frost-Free Span, Growing Rain */}
+                  <div className="kpi-grid" style={{ marginBottom: 0 }}>
+                    <div className="kpi" style={{ background: 'var(--card-warm)' }}>
+                      <div className="kpi-label">Season GDD (50°F)</div>
+                      <div className="kpi-value">{gddSummary.totalGdd.toLocaleString()}</div>
+                      <div className="kpi-sub">
+                        {gddSummary.comparisonYear !== null && gddSummary.paceDeltaGdd !== null
+                          ? `${gddSummary.paceDeltaGdd >= 0 ? `+${gddSummary.paceDeltaGdd}` : `−${Math.abs(gddSummary.paceDeltaGdd)}`} vs. ${gddSummary.comparisonYear}`
+                          : gddSummary.gddToFirstHarvest !== null
+                            ? `${gddSummary.gddToFirstHarvest.toLocaleString()} to 1st fig`
+                            : `${gddSummary.daysWithData} temp days`}
+                      </div>
+                    </div>
+
+                    <div className="kpi" style={{ background: 'var(--card-warm)' }}>
+                      <div className="kpi-label">Chill Hours (32–45°F)</div>
+                      <div className="kpi-value">
+                        {chillSummary.daysWithData > 0 ? chillSummary.chillHours.toLocaleString() : '—'}
+                      </div>
+                      <div className="kpi-sub">
+                        {chillSummary.daysWithData > 0
+                          ? `${chillSummary.windowLabel} · ${chillSummary.daysWithData}d`
+                          : 'Sync full season for winter'}
+                      </div>
+                    </div>
+
+                    <div className="kpi" style={{ background: 'var(--card-warm)' }}>
+                      <div className="kpi-label">Frost-Free Span</div>
+                      <div className="kpi-value">
+                        {weatherInsights.frostFreeDays !== null ? `${weatherInsights.frostFreeDays}d` : '—'}
+                      </div>
+                      <div className="kpi-sub">
+                        {weatherInsights.lastSpringFreeze
+                          ? `Last freeze ${formatDisplayDate(weatherInsights.lastSpringFreeze, false)}`
+                          : 'No ≤32°F spring freeze logged'}
+                      </div>
+                    </div>
+
+                    <div className="kpi" style={{ background: 'var(--card-warm)' }}>
+                      <div className="kpi-label">Apr–Oct Rain</div>
+                      <div className="kpi-value">{weatherInsights.totalGrowingPrecipIn.toFixed(1)}&quot;</div>
+                      <div className="kpi-sub">
+                        {weatherInsights.warmestHarvestDay
+                          ? `Warmest pick: ${weatherInsights.warmestHarvestDay.tempHighF}°F`
+                          : `${weatherInsights.weatherDaysInYear} weather days`}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Temperature Sweet Spot */}
+                  {weatherInsights.peakTempBand && (
+                    <div className="insight-block">
+                      <div className="row-between" style={{ marginBottom: 6 }}>
+                        <strong className="insight-title">Temperature Sweet Spot</strong>
+                        <span className="pill pill-in-ground">
+                          Peak: {weatherInsights.peakTempBand.label} ({weatherInsights.peakTempBand.avgFigsPerDay} avg/day)
+                        </span>
+                      </div>
+                      <div className="temp-band-list">
+                        {weatherInsights.tempBands.map((band) => {
+                          const maxAvg = Math.max(1, ...weatherInsights.tempBands.map((b) => b.avgFigsPerDay));
+                          const isPeak = weatherInsights.peakTempBand?.id === band.id;
+                          return (
+                            <div key={band.id} className="temp-band-row">
+                              <span className="temp-band-label">{band.label}</span>
+                              <div className="temp-band-bar-bg">
+                                <div
+                                  className={isPeak ? 'temp-band-bar-fill peak' : 'temp-band-bar-fill'}
+                                  style={{
+                                    width: band.harvestDays > 0 ? `${Math.max(6, (band.avgFigsPerDay / maxAvg) * 100)}%` : '0%',
+                                  }}
+                                />
+                              </div>
+                              <span className="temp-band-val">
+                                {band.harvestDays > 0 ? `${band.avgFigsPerDay}/d (${band.harvestDays}d)` : '—'}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Rain-Day Impact */}
+                  {(weatherInsights.rainImpact.dryDays > 0 || weatherInsights.rainImpact.rainyDays > 0) && (
+                    <div className="insight-block">
+                      <strong className="insight-title">Rain-Day Harvest Impact</strong>
+                      <div className="rain-impact-grid">
+                        <div className="rain-stat">
+                          <span className="muted">Dry days (&lt;0.1&quot;)</span>
+                          <strong>{weatherInsights.rainImpact.dryAvgFigs} figs/day</strong>
+                          <span className="muted" style={{ fontSize: '0.72rem' }}>
+                            {weatherInsights.rainImpact.dryDays} day{weatherInsights.rainImpact.dryDays === 1 ? '' : 's'}
+                          </span>
+                        </div>
+                        <div className="rain-stat">
+                          <span className="muted">Rainy days (≥0.1&quot;)</span>
+                          <strong>
+                            {weatherInsights.rainImpact.rainyDays > 0
+                              ? `${weatherInsights.rainImpact.rainyAvgFigs} figs/day`
+                              : '—'}
+                          </strong>
+                          <span className="muted" style={{ fontSize: '0.72rem' }}>
+                            {weatherInsights.rainImpact.rainyDays} day{weatherInsights.rainImpact.rainyDays === 1 ? '' : 's'}
+                          </span>
+                        </div>
+                        <div className="rain-stat">
+                          <span className="muted">Day after ≥0.25&quot; rain</span>
+                          <strong>
+                            {weatherInsights.rainImpact.postRainDays > 0
+                              ? `${weatherInsights.rainImpact.postRainAvgFigs} figs/day`
+                              : '—'}
+                          </strong>
+                          <span className="muted" style={{ fontSize: '0.72rem' }}>
+                            {weatherInsights.rainImpact.postRainDays} day{weatherInsights.rainImpact.postRainDays === 1 ? '' : 's'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Days from Last Spring Freeze to First Ripe Fig */}
+                  {weatherInsights.freezeToFirstFig.length > 0 && weatherInsights.lastSpringFreeze && (
+                    <div className="insight-block">
+                      <div className="row-between" style={{ marginBottom: 6 }}>
+                        <strong className="insight-title">Days from Last Spring Freeze to First Ripe Fig</strong>
+                        <span className="muted" style={{ fontSize: '0.76rem' }}>
+                          Freeze: {formatDisplayDate(weatherInsights.lastSpringFreeze, false)}
+                        </span>
+                      </div>
+                      <div className="freeze-list">
+                        {weatherInsights.freezeToFirstFig.slice(0, 6).map((item) => (
+                          <div key={item.variety} className="freeze-row">
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                              <FigPortrait art={item.figArt} size={24} alt={item.variety} />
+                              <strong style={{ color: 'var(--plum)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {item.variety}
+                              </strong>
+                            </span>
+                            <span className="muted" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                              <strong style={{ color: 'var(--ink)' }}>{item.daysAfterFreeze}d</strong> · {formatDisplayDate(item.firstHarvestDate, false)}
+                              {item.gddAfterFreeze !== null ? ` · ${item.gddAfterFreeze.toLocaleString()} GDD` : ''}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           </Section>
 

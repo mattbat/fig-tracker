@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { shareFile } from '../data/share';
 import { renderShareCardPng, type ShareCardKind } from '../data/shareCards';
 import type { OrchardData } from '../hooks/useOrchardData';
-import { Sheet } from './ui';
+import { Segmented, Sheet } from './ui';
 
 export function ShareCardSheet({
   kind,
@@ -15,13 +15,23 @@ export function ShareCardSheet({
 }) {
   const [caption, setCaption] = useState('');
   const [credit, setCredit] = useState(kind.type === 'tree' ? kind.creditPerson ?? '' : '');
+  const [seasonStyle, setSeasonStyle] = useState<'season' | 'wrapped'>(
+    kind.type === 'wrapped' ? 'wrapped' : 'season',
+  );
+  const treeHasPhoto =
+    kind.type === 'tree' && (data.photosByTreeId.get(kind.treeId)?.length ?? 0) > 0;
+  const [usePhoto, setUsePhoto] = useState(true);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [cardBlob, setCardBlob] = useState<{ blob: Blob; filename: string } | null>(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
 
   const resolvedKind: ShareCardKind =
-    kind.type === 'tree' ? { ...kind, creditPerson: credit.trim() || undefined } : kind;
+    kind.type === 'tree'
+      ? { ...kind, creditPerson: credit.trim() || undefined, usePhoto }
+      : kind.type === 'season' || kind.type === 'wrapped'
+        ? { type: seasonStyle, year: kind.year }
+        : kind;
 
   useEffect(() => {
     let cancelled = false;
@@ -29,6 +39,8 @@ export function ShareCardSheet({
       trees: data.trees,
       enriched: data.enriched,
       events: data.events,
+      weather: data.weather,
+      photos: data.photos,
       location: data.location,
       weatherByDate: data.weatherByDate,
       caption,
@@ -46,7 +58,7 @@ export function ShareCardSheet({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, caption, credit, data.trees, data.enriched, data.events, data.location, data.weatherByDate]);
+  }, [kind, seasonStyle, usePhoto, caption, credit, data.trees, data.enriched, data.events, data.weather, data.photos, data.location, data.weatherByDate]);
 
   const handleShare = async () => {
     if (!cardBlob) return;
@@ -57,16 +69,32 @@ export function ShareCardSheet({
   };
 
   const title =
-    kind.type === 'daily'
+    resolvedKind.type === 'daily'
       ? 'Share Daily Harvest Card'
-      : kind.type === 'season'
-        ? 'Share Season Summary Card'
-        : kind.type === 'cuttings'
-          ? 'Share Cuttings Card'
-          : 'Share Tree Spotlight Card';
+      : resolvedKind.type === 'wrapped'
+        ? 'Share Fig Wrapped Card'
+        : resolvedKind.type === 'season'
+          ? 'Share Season Summary Card'
+          : resolvedKind.type === 'cuttings'
+            ? 'Share Cuttings Card'
+            : 'Share Tree Spotlight Card';
 
   return (
     <Sheet title={title} onClose={onClose}>
+      {(kind.type === 'season' || kind.type === 'wrapped') && (
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          <Segmented
+            label="Season card style"
+            value={seasonStyle}
+            onChange={setSeasonStyle}
+            options={[
+              { value: 'season', label: 'Season Summary' },
+              { value: 'wrapped', label: 'Fig Wrapped' },
+            ]}
+          />
+        </div>
+      )}
+
       {error && <p className="error-text">{error}</p>}
       {previewUrl ? (
         <img src={previewUrl} alt="Shareable harvest card preview" className="share-preview-img" />
@@ -74,6 +102,13 @@ export function ShareCardSheet({
         <div className="card" style={{ textAlign: 'center', padding: 36 }}>
           Painting your harvest card…
         </div>
+      )}
+
+      {kind.type === 'tree' && treeHasPhoto && (
+        <label className="checkbox-row">
+          <input type="checkbox" checked={usePhoto} onChange={(e) => setUsePhoto(e.target.checked)} />
+          <span>Use tree’s local photo on card (uncheck for fig illustration)</span>
+        </label>
       )}
 
       {kind.type === 'tree' && (

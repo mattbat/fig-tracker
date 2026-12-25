@@ -1,5 +1,14 @@
 import { enrichHarvests } from '../engine/analytics';
-import type { DailyWeather, FigSpot, GardenLocation, HarvestEntry, SeasonNote, Tree, TreeEvent } from '../engine/types';
+import type {
+  DailyWeather,
+  FigSpot,
+  GardenLocation,
+  HarvestEntry,
+  OrchardPhoto,
+  SeasonNote,
+  Tree,
+  TreeEvent,
+} from '../engine/types';
 import { db } from './db';
 import { shareFile } from './share';
 import {
@@ -7,13 +16,14 @@ import {
   isValidFigSpot,
   isValidGardenLocation,
   isValidHarvest,
+  isValidOrchardPhoto,
   isValidSeasonNote,
   isValidTree,
   isValidTreeEvent,
 } from './validate';
 
 export const BACKUP_FORMAT = 'fig-tracker-backup';
-export const BACKUP_VERSION = 2;
+export const BACKUP_VERSION = 3;
 
 export interface Backup {
   format: typeof BACKUP_FORMAT;
@@ -26,10 +36,12 @@ export interface Backup {
   weather: DailyWeather[];
   location?: GardenLocation | null;
   figSpots: FigSpot[];
+  photos?: OrchardPhoto[];
 }
 
-export async function createBackup(): Promise<Backup> {
-  const [trees, harvests, events, seasonNotes, weather, location, figSpots] = await Promise.all([
+export async function createBackup(options?: { includePhotos?: boolean }): Promise<Backup> {
+  const includePhotos = Boolean(options?.includePhotos);
+  const [trees, harvests, events, seasonNotes, weather, location, figSpots, photos] = await Promise.all([
     db.trees.toArray(),
     db.harvests.toArray(),
     db.events.toArray(),
@@ -37,6 +49,7 @@ export async function createBackup(): Promise<Backup> {
     db.weather.toArray(),
     db.locations.get('primary'),
     db.figSpots.toArray(),
+    includePhotos ? db.photos.toArray() : Promise.resolve<OrchardPhoto[]>([]),
   ]);
   return {
     format: BACKUP_FORMAT,
@@ -49,6 +62,9 @@ export async function createBackup(): Promise<Backup> {
     weather: weather.sort((a, b) => a.date.localeCompare(b.date)),
     ...(location ? { location } : {}),
     figSpots: figSpots.sort((a, b) => a.name.localeCompare(b.name) || a.createdAt.localeCompare(b.createdAt)),
+    ...(includePhotos
+      ? { photos: photos.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)) }
+      : {}),
   };
 }
 
@@ -82,6 +98,7 @@ export function parseBackup(text: string): ParseResult {
   const weather = data.weather ?? [];
   const location = data.location ?? undefined;
   const figSpots = data.figSpots ?? [];
+  const photos = data.photos ?? [];
 
   if (
     !Array.isArray(trees) ||
@@ -90,12 +107,14 @@ export function parseBackup(text: string): ParseResult {
     !Array.isArray(seasonNotes) ||
     !Array.isArray(weather) ||
     !Array.isArray(figSpots) ||
+    !Array.isArray(photos) ||
     !trees.every(isValidTree) ||
     !harvests.every(isValidHarvest) ||
     !events.every(isValidTreeEvent) ||
     !seasonNotes.every(isValidSeasonNote) ||
     !weather.every(isValidDailyWeather) ||
     !figSpots.every(isValidFigSpot) ||
+    !photos.every(isValidOrchardPhoto) ||
     (location !== undefined && location !== null && !isValidGardenLocation(location))
   ) {
     return { ok: false, message: 'This backup file is damaged or incomplete and cannot be restored.' };
@@ -114,6 +133,7 @@ export function parseBackup(text: string): ParseResult {
       weather,
       ...(location ? { location } : {}),
       figSpots,
+      ...(photos.length > 0 ? { photos } : {}),
     },
   };
 }
@@ -126,12 +146,14 @@ export interface RestoreSummary {
   events: number;
   weather: number;
   figSpots: number;
+  photos: number;
 }
 
 export async function restoreBackup(backup: Backup, mode: RestoreMode): Promise<RestoreSummary> {
+  const photos = backup.photos ?? [];
   await db.transaction(
     'rw',
-    [db.trees, db.harvests, db.events, db.seasonNotes, db.weather, db.locations, db.figSpots],
+    [db.trees, db.harvests, db.events, db.seasonNotes, db.weather, db.locations, db.figSpots, db.photos],
     async () => {
       if (mode === 'replace') {
         await Promise.all([
@@ -142,6 +164,7 @@ export async function restoreBackup(backup: Backup, mode: RestoreMode): Promise<
           db.weather.clear(),
           db.locations.clear(),
           db.figSpots.clear(),
+          db.photos.clear(),
         ]);
       }
       if (backup.trees.length > 0) await db.trees.bulkPut(backup.trees);
@@ -151,6 +174,7 @@ export async function restoreBackup(backup: Backup, mode: RestoreMode): Promise<
       if (backup.weather.length > 0) await db.weather.bulkPut(backup.weather);
       if (backup.location) await db.locations.put(backup.location);
       if (backup.figSpots.length > 0) await db.figSpots.bulkPut(backup.figSpots);
+      if (photos.length > 0) await db.photos.bulkPut(photos);
     },
   );
   return {
@@ -159,6 +183,7 @@ export async function restoreBackup(backup: Backup, mode: RestoreMode): Promise<
     events: backup.events.length,
     weather: backup.weather.length,
     figSpots: backup.figSpots.length,
+    photos: photos.length,
   };
 }
 
@@ -250,12 +275,13 @@ export function backupReminderDue(hasData: boolean, now = Date.now()): boolean {
   return last === null || now - last > REMIND_AFTER_DAYS * DAY;
 }
 
-export async function backUp(): Promise<string> {
-  const backup = await createBackup();
+export async function backUp(options?: { includePhotos?: boolean }): Promise<string> {
+  const backup = await createBackup(options);
   const outcome = await shareFile(backupFileName(backup), JSON.stringify(backup, null, 2));
   if (outcome === 'cancelled') return 'Backup cancelled.';
   markBackedUp();
+  const photoSuffix = backup.photos && backup.photos.length > 0 ? ` (includes ${backup.photos.length} photo${backup.photos.length === 1 ? '' : 's'})` : '';
   return outcome === 'shared'
-    ? 'Backup ready. Make sure you saved it somewhere safe, like Files or iCloud Drive.'
-    : 'Backup file downloaded.';
+    ? `Backup ready${photoSuffix}. Make sure you saved it somewhere safe, like Files or iCloud Drive.`
+    : `Backup file downloaded${photoSuffix}.`;
 }

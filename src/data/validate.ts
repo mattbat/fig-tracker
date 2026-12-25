@@ -7,6 +7,8 @@ import type {
   GardenLocation,
   HarvestEntry,
   LocationSource,
+  OrchardPhoto,
+  PhotoTargetType,
   Placement,
   SeasonNote,
   Tree,
@@ -34,6 +36,7 @@ const EVENT_TYPES = new Set<TreeEventType>([
   'note',
 ]);
 const LOC_SOURCES = new Set<LocationSource>(['gps', 'search', 'coordinates']);
+const PHOTO_TARGETS = new Set<PhotoTargetType>(['tree', 'spot']);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isStr = (v: unknown): v is string => typeof v === 'string';
@@ -182,6 +185,23 @@ export function isValidFigSpot(value: unknown): value is FigSpot {
     isOptDate(value.visitedDate) &&
     isOptStr(value.notes) &&
     isOptStr(value.googleMapsUrl) &&
+    isStr(value.createdAt) &&
+    isStr(value.updatedAt)
+  );
+}
+
+export function isValidOrchardPhoto(value: unknown): value is OrchardPhoto {
+  if (!isObj(value)) return false;
+  return (
+    isStr(value.id) &&
+    value.id.length > 0 &&
+    PHOTO_TARGETS.has(value.targetType as PhotoTargetType) &&
+    isStr(value.targetId) &&
+    value.targetId.length > 0 &&
+    isStr(value.dataUrl) &&
+    value.dataUrl.startsWith('data:image/') &&
+    isOptStr(value.caption) &&
+    isOptDate(value.takenDate) &&
     isStr(value.createdAt) &&
     isStr(value.updatedAt)
   );

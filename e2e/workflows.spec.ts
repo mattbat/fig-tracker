@@ -51,6 +51,7 @@ test('full orchard workflow: add trees, log figs, view stats, share card, and ba
   await page.getByRole('button', { name: 'Orchard', exact: true }).click();
   await page.getByText('Celeste').click();
   await expect(page.getByText('Tree History & Care Log')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Local Photos' })).toBeVisible();
   // Verify Back button and TopBar action buttons have consistent single-line height
   const topbarHeightsConsistent = await page.evaluate(() => {
     const back = document.querySelector('.back-btn');
@@ -77,6 +78,16 @@ test('full orchard workflow: add trees, log figs, view stats, share card, and ba
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByText('Top Producers')).toBeVisible();
   await expect(page.getByText('Ripening Windows')).toBeVisible();
+  await expect(page.getByText(/Climate & Weather Insights/)).toBeVisible();
+
+  // Open Share Card on Stats and verify toggle between Season Summary and Fig Wrapped
+  await expect(page.getByRole('button', { name: 'Fig Wrapped' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Share Card' }).click();
+  await expect(page.getByRole('dialog', { name: 'Share Season Summary Card' })).toBeVisible();
+  await expect(page.getByAltText('Shareable harvest card preview')).toBeVisible();
+  await page.getByRole('radio', { name: 'Fig Wrapped' }).click();
+  await expect(page.getByRole('dialog', { name: 'Share Fig Wrapped Card' })).toBeVisible();
+  await page.getByRole('button', { name: 'Done' }).click();
 
   // Check Settings & Backup
   await page.getByRole('button', { name: /Settings/ }).click();

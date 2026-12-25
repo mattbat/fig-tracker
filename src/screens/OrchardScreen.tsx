@@ -107,7 +107,12 @@ export function OrchardScreen({
                 onClick={() => onOpenTree(tree.id)}
               >
                 <div className="harvest-row-main">
-                  <FigPortrait art={tree.figArt} size={58} alt={tree.name} />
+                  <FigPortrait
+                    art={tree.figArt}
+                    photoUrl={data.photosByTreeId.get(tree.id)?.[0]?.dataUrl}
+                    size={58}
+                    alt={tree.name}
+                  />
                   <div className="harvest-row-info">
                     <h3 className="harvest-tree-name">{tree.name}</h3>
                     <div className="harvest-tree-sub">
