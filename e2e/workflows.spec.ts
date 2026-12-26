@@ -92,7 +92,7 @@ test('full orchard workflow: add trees, log figs, view stats, share card, and ba
   // Check Settings & Backup + Tempest setup sheet fits cleanly on mobile
   await page.getByRole('button', { name: /Settings/ }).click();
   await expect(page.getByRole('heading', { name: /Settings & Backup/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Back Up Orchard (JSON)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back Up Orchard' })).toBeVisible();
   await page.getByRole('radio', { name: 'Tempest' }).click();
   await expect(page.getByRole('heading', { name: 'Connect Tempest Station' })).toBeVisible();
   const tempestSheetFits = await page.evaluate(() => {

@@ -410,7 +410,7 @@ export function HarvestScreen({
       {data.activeTrees.length === 0 ? (
         <EmptyState
           title="Start your fig orchard"
-          body="Add your first fig tree or import a backup JSON file in Settings to begin logging daily harvests."
+          body="Add your first fig tree or import a backup file in Settings to begin logging daily harvests."
           action={
             <button type="button" className="btn" onClick={onAddTree}>
               + Add Your First Tree

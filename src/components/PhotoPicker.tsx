@@ -73,7 +73,7 @@ export function PhotoPicker({
         </span>
       )}
       <span className="muted" style={{ fontSize: '0.75rem' }}>
-        Stored locally on this device (compressed). Regular JSON backups stay plain-text unless you include photos.
+        Stored locally on this device (compressed). Regular backups stay small unless you include photos.
       </span>
     </div>
   );

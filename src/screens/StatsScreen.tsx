@@ -327,7 +327,7 @@ export function StatsScreen({
       {data.enriched.length === 0 ? (
         <EmptyState
           title="No harvests logged yet"
-          body="Log figs on your Garden Walk or import your 2025 JSON file in Settings to unlock charts, heatmaps, and ripening windows."
+          body="Log figs on your Garden Walk or import a backup file in Settings to unlock charts, heatmaps, and ripening windows."
         />
       ) : (
         <>

@@ -125,9 +125,9 @@ export function TempestSheet({
             <a href={TEMPEST_TOKENS_URL} target="_blank" rel="noopener noreferrer" className="btn-link">
               tempestwx.com → Data Authorizations ↗
             </a>{' '}
-            and sign in.
+            in your web browser and sign in.
             <div className="muted" style={{ fontSize: '0.78rem', marginTop: 2 }}>
-              Or in the Tempest app: <b>Settings → Data Authorizations → Create Token</b>.
+              Tokens can only be created on the Tempest website (not in the mobile app).
             </div>
           </li>
           <li>
@@ -177,7 +177,7 @@ export function TempestSheet({
           </button>
         </div>
         <span className="muted" style={{ fontSize: '0.76rem' }}>
-          Stays privately on this device only — never included in JSON backup files.
+          Stays privately on this device only — never included in backup files.
         </span>
       </div>
 

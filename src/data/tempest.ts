@@ -18,7 +18,7 @@ export const TEMPEST_TOKENS_URL = 'https://tempestwx.com/settings/tokens';
 
 export class TempestAuthError extends Error {
   constructor(
-    message = "Tempest didn't accept that token. Double-check you copied the whole Personal Access Token from Tempest → Settings → Data Authorizations.",
+    message = "Tempest didn't accept that token. Double-check you copied the whole Personal Access Token from tempestwx.com → Settings → Data Authorizations.",
   ) {
     super(message);
     this.name = 'TempestAuthError';
