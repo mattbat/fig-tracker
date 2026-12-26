@@ -42,6 +42,7 @@ import {
   computeWeatherYieldInsights,
 } from '../engine/weatherInsights';
 import type { OrchardData } from '../hooks/useOrchardData';
+import { DEFAULT_STATS_VIEW_STATE, type StatsViewState } from './statsViewState';
 
 type FullScreenChartId = 'timeline' | 'heatmap' | 'yoy' | 'ripening';
 const YOY_COLORS = ['#3F1F3A', '#5D703E', '#C9884B', '#B5443C', '#3B7EA1'];
@@ -51,11 +52,15 @@ export function StatsScreen({
   onOpenTree,
   onShareSeason,
   onOpenRecords,
+  viewState,
+  onChangeViewState,
 }: {
   data: OrchardData;
   onOpenTree: (treeId: string) => void;
   onShareSeason: (year: number | 'all') => void;
   onOpenRecords: () => void;
+  viewState?: StatsViewState;
+  onChangeViewState?: (updater: (prev: StatsViewState) => StatsViewState) => void;
 }) {
   const currentYear = new Date().getFullYear();
   const years = useMemo(() => availableYears(data.enriched, currentYear), [data.enriched, currentYear]);
@@ -64,17 +69,36 @@ export function StatsScreen({
     return withData ?? currentYear;
   }, [years, data.enriched, currentYear]);
 
-  const [selectedYear, setSelectedYear] = useState<number | 'all' | null>(null);
+  const [localView, setLocalView] = useState<StatsViewState>(DEFAULT_STATS_VIEW_STATE);
+  const view = viewState ?? localView;
+  const updateView = onChangeViewState ?? setLocalView;
+
+  const {
+    selectedYear,
+    placement,
+    variety,
+    treeId,
+    timelinePeriod,
+    timelineGroup,
+    cumulativeGroup,
+    ripeningGroup,
+    showWeather,
+    rankMode,
+  } = view;
   const year = selectedYear ?? defaultYear;
-  const [placement, setPlacement] = useState<'all' | Placement>('all');
-  const [variety, setVariety] = useState<string>('all');
-  const [treeId, setTreeId] = useState<string>('all');
-  const [timelinePeriod, setTimelinePeriod] = useState<'monthly' | 'daily'>('monthly');
-  const [timelineGroup, setTimelineGroup] = useState<'summary' | 'by-tree'>('summary');
-  const [cumulativeGroup, setCumulativeGroup] = useState<'by-year' | 'by-tree'>('by-year');
-  const [ripeningGroup, setRipeningGroup] = useState<'by-variety' | 'by-tree'>('by-variety');
-  const [showWeather, setShowWeather] = useState(true);
-  const [rankMode, setRankMode] = useState<'tree' | 'variety'>('tree');
+
+  const setSelectedYear = (v: number | 'all' | null) => updateView((prev) => ({ ...prev, selectedYear: v }));
+  const setPlacement = (v: 'all' | Placement) => updateView((prev) => ({ ...prev, placement: v }));
+  const setVariety = (v: string) => updateView((prev) => ({ ...prev, variety: v }));
+  const setTreeId = (v: string) => updateView((prev) => ({ ...prev, treeId: v }));
+  const setTimelinePeriod = (v: 'monthly' | 'daily') => updateView((prev) => ({ ...prev, timelinePeriod: v }));
+  const setTimelineGroup = (v: 'summary' | 'by-tree') => updateView((prev) => ({ ...prev, timelineGroup: v }));
+  const setCumulativeGroup = (v: 'by-year' | 'by-tree') => updateView((prev) => ({ ...prev, cumulativeGroup: v }));
+  const setRipeningGroup = (v: 'by-variety' | 'by-tree') => updateView((prev) => ({ ...prev, ripeningGroup: v }));
+  const setShowWeather = (v: boolean | ((cur: boolean) => boolean)) =>
+    updateView((prev) => ({ ...prev, showWeather: typeof v === 'function' ? v(prev.showWeather) : v }));
+  const setRankMode = (v: 'tree' | 'variety') => updateView((prev) => ({ ...prev, rankMode: v }));
+
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const [noteSaved, setNoteSaved] = useState(false);
   const [fullScreenChart, setFullScreenChart] = useState<FullScreenChartId | null>(null);

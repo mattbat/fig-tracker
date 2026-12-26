@@ -18,6 +18,7 @@ import { OrchardScreen } from './screens/OrchardScreen';
 import { RecordsScreen } from './screens/RecordsScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { StatsScreen } from './screens/StatsScreen';
+import { DEFAULT_STATS_VIEW_STATE, type StatsViewState } from './screens/statsViewState';
 import { TreeDetailScreen } from './screens/TreeDetailScreen';
 import { blockZoom, trackAppHeight } from './viewport';
 
@@ -27,6 +28,7 @@ export function App() {
   const [selectedDate, setSelectedDate] = useState<string>(() => todayIso());
   const [openTreeId, setOpenTreeId] = useState<string | null>(null);
   const [showRecords, setShowRecords] = useState(false);
+  const [statsViewState, setStatsViewState] = useState<StatsViewState>(DEFAULT_STATS_VIEW_STATE);
   const [addingTree, setAddingTree] = useState(false);
   const [shareCard, setShareCard] = useState<ShareCardKind | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
@@ -199,6 +201,8 @@ export function App() {
             onOpenTree={openTreeProfile}
             onShareSeason={(year) => setShareCard({ type: 'season', year })}
             onOpenRecords={openRecordsScreen}
+            viewState={statsViewState}
+            onChangeViewState={setStatsViewState}
           />
         ) : (
           <SettingsScreen data={data} />
