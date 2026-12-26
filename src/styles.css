@@ -2119,3 +2119,489 @@ input[type='date'].input {
   accent-color: var(--plum);
   flex-shrink: 0;
 }
+
+/* Bulk Orchard Event Logging */
+.bulk-saved-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.bulk-type-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 520px) {
+  .bulk-type-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.bulk-type-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-align: left;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+  min-width: 0;
+}
+
+.bulk-type-chip:hover:not(.active) {
+  background: var(--card-warm);
+  border-color: var(--border-strong);
+}
+
+.bulk-type-chip.active {
+  background: var(--plum);
+  border-color: var(--plum);
+  color: #fff;
+}
+
+.bulk-type-icon {
+  flex-shrink: 0;
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.bulk-type-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bulk-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bulk-date-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bulk-quick-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--card-warm);
+  color: var(--ink);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.bulk-quick-pill.active {
+  background: rgba(63, 31, 58, 0.13);
+  border-color: var(--plum);
+  color: var(--plum);
+}
+
+.bulk-preset-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bulk-preset-pill {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--card-warm);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.bulk-preset-pill.active {
+  background: var(--plum);
+  border-color: var(--plum);
+  color: #fff;
+}
+
+.bulk-preset-pill:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.bulk-search {
+  margin-top: 2px;
+}
+
+.bulk-tree-list {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fffdf9;
+  max-height: 256px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+.bulk-tree-empty {
+  padding: 16px 12px;
+  text-align: center;
+  font-size: 0.84rem;
+}
+
+.bulk-tree-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 11px;
+  border-bottom: 1px solid rgba(63, 31, 58, 0.08);
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.12s;
+}
+
+.bulk-tree-row:last-child {
+  border-bottom: none;
+}
+
+.bulk-tree-row.checked {
+  background: rgba(63, 31, 58, 0.05);
+}
+
+.bulk-tree-input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
+}
+
+.bulk-tree-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1.5px solid var(--border-strong);
+  background: #fff;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 800;
+  flex-shrink: 0;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.bulk-tree-row.checked .bulk-tree-check {
+  background: var(--plum);
+  border-color: var(--plum);
+}
+
+.bulk-tree-input:focus-visible + .bulk-tree-check {
+  outline: 2px solid var(--plum);
+  outline-offset: 2px;
+}
+
+.bulk-tree-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bulk-tree-name {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bulk-tree-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bulk-tree-variety {
+  font-size: 0.75rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bulk-tree-age {
+  font-size: 0.74rem;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bulk-tree-age.due {
+  color: #9e4819;
+  font-weight: 700;
+}
+
+.bulk-notes {
+  min-height: 64px;
+}
+
+/* Garden Walk Mini Harvest Calendar Picker */
+.date-picker-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-family: var(--serif);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--plum);
+  transition: background 0.14s, border-color 0.14s;
+}
+
+.date-picker-btn:hover {
+  background: rgba(63, 31, 58, 0.06);
+}
+
+.date-strip-open .date-picker-btn {
+  background: rgba(63, 31, 58, 0.09);
+  border-color: var(--border-strong);
+}
+
+.date-picker-caret {
+  font-size: 0.8rem;
+  opacity: 0.78;
+}
+
+.harvest-cal-card {
+  background: var(--card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 13px;
+  margin-bottom: 14px;
+  box-shadow: var(--shadow);
+}
+
+.harvest-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.harvest-cal-titles {
+  min-width: 0;
+}
+
+.harvest-cal-month {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--plum);
+  line-height: 1.2;
+}
+
+.harvest-cal-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.harvest-cal-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.harvest-cal-nav-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--card-warm);
+  color: var(--plum);
+  font-size: 1.15rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.harvest-cal-nav-btn:disabled {
+  opacity: 0.36;
+  cursor: default;
+}
+
+.harvest-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+
+.harvest-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.harvest-cal-blank {
+  min-height: 38px;
+}
+
+.harvest-cal-day {
+  min-height: 38px;
+  padding: 4px 2px;
+  border-radius: 10px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.harvest-cal-day:hover:not(:disabled):not(.selected) {
+  background: rgba(63, 31, 58, 0.08);
+}
+
+.harvest-cal-day.lvl-1 {
+  background: #efe5eb;
+}
+
+.harvest-cal-day.lvl-2 {
+  background: #dec7d7;
+}
+
+.harvest-cal-day.lvl-3 {
+  background: #c598b7;
+  color: #2b1227;
+}
+
+.harvest-cal-day.today {
+  border-color: var(--terracotta);
+}
+
+.harvest-cal-day.selected {
+  background: var(--plum);
+  border-color: var(--plum);
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(63, 31, 58, 0.24);
+}
+
+.harvest-cal-day.future {
+  opacity: 0.34;
+  cursor: default;
+}
+
+.harvest-cal-num {
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.harvest-cal-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 9px;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.harvest-cal-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.harvest-cal-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  display: inline-block;
+}
+
+.harvest-cal-swatch.lvl-0 {
+  background: transparent;
+}
+
+.harvest-cal-swatch.lvl-1 {
+  background: #efe5eb;
+}
+
+.harvest-cal-swatch.lvl-2 {
+  background: #dec7d7;
+}
+
+.harvest-cal-swatch.lvl-3 {
+  background: #c598b7;
+}
+
+.harvest-cal-footer {
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.harvest-cal-selected {
+  font-size: 0.82rem;
+  color: var(--ink);
+}
+
+.harvest-cal-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.harvest-cal-action-btn {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--card-warm);
+  color: var(--plum);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.harvest-cal-action-btn.subtle {
+  background: transparent;
+  color: var(--muted);
+}

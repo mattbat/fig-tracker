@@ -5,12 +5,12 @@
 - **H2** One daily total per `(tree, date)` with quick `+1`, `+5`, `−1`, custom count, and optional note.
 - **H3** Live "Today's Basket" running total with instant auto-save, Undo, and Live Season Pace (current season total vs. prior year pace + "On This Day" lookback).
 - **H4** Custom garden-walk ordering for active trees plus quick search/filter (In-Ground, Container, Variety).
-- **H5** Full support for logging and modifying harvests on any past date.
+- **H5** Full support for logging and modifying harvests on any past date, including an inline Mini Harvest Calendar Picker on Garden Walk shaded by daily harvest intensity.
 
 ## Orchard & Tree History (O)
 - **O1** Add/edit trees with Name, Variety (multiples of same variety allowed), Placement (In-Ground / Container), Fig Art Type, Date Planted, Origin & Cutting Giver, Location Note, and Notes.
 - **O2** Support Active and Archived/Retired trees so retired trees stay out of daily logging while preserving historical stats.
-- **O3** Chronological Tree History log per tree (Planted, Transplanted to Ground, Potted Up, Moved, Fertilized, Pruned, Winterized, Cutting Given, Cutting Received, Pest/Issue, Note) stored by date.
+- **O3** Chronological Tree History log per tree (Planted, Transplanted to Ground, Potted Up, Moved, Fertilized, Pruned, Winterized, Cutting Given, Cutting Received, Pest/Issue, Note) stored by date, plus multi-tree Bulk Event Logging on the Orchard screen for group-appropriate care events.
 - **O4** Placement-at-harvest-time resolution: charts slice past harvests by whether the tree was in-ground or in-container on the harvest date.
 - **O5** Lifetime stats per tree (total figs, best year, best single day, active seasons, ripening window) and dedicated Cuttings Ledger.
 - **O6** Standalone Fig Spots (points of interest) on the Orchard Network Map with custom pins, field notes, GPS/map-pin entry, Google Maps navigation links, and full JSON backup/restore support.
