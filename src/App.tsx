@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { InstallHint } from './components/InstallHint';
 import { ShareCardSheet } from './components/ShareCardSheet';
 import { TreeFormSheet } from './components/TreeFormSheet';
@@ -41,6 +41,19 @@ export function App() {
       stopZoom();
     };
   }, []);
+
+  // Reset scroll to the top whenever switching tabs or opening a detail screen (e.g., Past Records or Tree Profile).
+  useLayoutEffect(() => {
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      try {
+        window.scrollTo(0, 0);
+      } catch {
+        // Ignore unimplemented scrollTo in test environments
+      }
+    }
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [tab, showRecords, openTreeId]);
 
   // Quietly auto-sync orchard weather on launch, location/source change, or returning to the app.
   const locationSyncKey = data.location ? locationCacheKey(data.location) : '';
