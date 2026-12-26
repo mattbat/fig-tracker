@@ -2,6 +2,12 @@
 
 All notable changes to Fig Tracker are recorded here.
 
+## 0.5.0 (2026-12-26)
+
+### New
+
+- Optionally connect a personal WeatherFlow Tempest weather station in Settings (with guided token setup, automatic Open-Meteo fallback for older dates, one-tap refresh of existing weather days, subtle live yard conditions, daily humidity, and high-wind alerts for potted figs). Daily and seasonal weather now also auto-syncs quietly in the background, with a single Sync Weather button when you want to refresh manually.
+
 ## 0.4.0 (2026-12-25)
 
 ### New
