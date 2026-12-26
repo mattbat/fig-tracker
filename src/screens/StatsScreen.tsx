@@ -13,8 +13,8 @@ import {
 } from '../components/Charts';
 import { EmptyState, FigPortrait, Section, Segmented, TopBar } from '../components/ui';
 import { exportAndShareChart, type ChartExportLegendItem } from '../data/exportChartImage';
-import { saveSeasonNote, saveWeatherBatch } from '../data/repo';
-import { fetchFullSeasonWeatherWithStats, isTempestActive } from '../data/weather';
+import { saveSeasonNote } from '../data/repo';
+import { isTempestActive } from '../data/weather';
 import {
   availableYears,
   buildCumulativeByTree,
@@ -79,8 +79,6 @@ export function StatsScreen({
   const [noteSaved, setNoteSaved] = useState(false);
   const [fullScreenChart, setFullScreenChart] = useState<FullScreenChartId | null>(null);
   const [fitMode, setFitMode] = useState<ChartFitMode>('wide');
-  const [syncingSeasonWx, setSyncingSeasonWx] = useState(false);
-  const [seasonWxMsg, setSeasonWxMsg] = useState('');
 
   const varieties = useMemo(() => [...new Set(data.trees.map((t) => t.variety))].sort(), [data.trees]);
 
@@ -127,27 +125,6 @@ export function StatsScreen({
     () => computePersonalRecordsAndMilestones(filtered, data.trees),
     [filtered, data.trees],
   );
-
-  const handleSyncSeasonWeather = async () => {
-    if (!data.location || syncingSeasonWx) return;
-    setSyncingSeasonWx(true);
-    setSeasonWxMsg('');
-    try {
-      const res = await fetchFullSeasonWeatherWithStats(data.location, heatmapYear);
-      await saveWeatherBatch(res.rows);
-      const srcNote =
-        res.tempestDays > 0
-          ? res.fallbackDays > 0
-            ? ` (${res.tempestDays} Tempest · ${res.fallbackDays} Open-Meteo fallback)`
-            : ' from Tempest'
-          : '';
-      setSeasonWxMsg(`Synced ${res.rows.length} weather days for ${heatmapYear}${srcNote} (including winter chill window).`);
-    } catch (e) {
-      setSeasonWxMsg(e instanceof Error ? e.message : 'Could not sync season weather.');
-    } finally {
-      setSyncingSeasonWx(false);
-    }
-  };
 
   const latestMilestone = useMemo(() => {
     const reached = milestones.filter((m) => m.reached);
@@ -601,32 +578,12 @@ export function StatsScreen({
           </Section>
 
           {/* Climate, GDD, Chill Hours & Weather-to-Yield Insights */}
-          <Section
-            title={`Climate & Weather Insights · ${heatmapYear}`}
-            aside={
-              data.location ? (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-olive"
-                  disabled={syncingSeasonWx}
-                  onClick={() => void handleSyncSeasonWeather()}
-                >
-                  {syncingSeasonWx ? 'Syncing…' : 'Sync Weather'}
-                </button>
-              ) : undefined
-            }
-          >
+          <Section title={`Climate & Weather Insights · ${heatmapYear}`}>
             <div className="card stack">
-              {seasonWxMsg && (
-                <p className="callout" role="status" style={{ margin: 0 }}>
-                  {seasonWxMsg}
-                </p>
-              )}
-
               {weatherInsights.weatherDaysInYear === 0 && chillSummary.daysWithData === 0 ? (
                 <p className="muted" style={{ margin: 0 }}>
                   {data.location
-                    ? `Tap Sync Weather to fetch daily temperatures and rainfall for ${heatmapYear} (and winter chill hours) from ${isTempestActive(data.location) ? 'your Tempest station (with Open-Meteo fallback)' : 'Open-Meteo'}.`
+                    ? `Daily weather for ${heatmapYear} syncs automatically from ${isTempestActive(data.location) ? 'your Tempest station (with Open-Meteo fallback)' : 'Open-Meteo'} when online, or tap Sync Weather in Settings.`
                     : 'Set your orchard location in Settings to unlock Growing Degree Days (GDD), winter chill hours, and weather-to-yield insights.'}
                 </p>
               ) : (
@@ -653,7 +610,7 @@ export function StatsScreen({
                       <div className="kpi-sub">
                         {chillSummary.daysWithData > 0
                           ? `${chillSummary.windowLabel} · ${chillSummary.daysWithData}d`
-                          : 'Sync full season for winter'}
+                          : 'Sync weather in Settings'}
                       </div>
                     </div>
 
