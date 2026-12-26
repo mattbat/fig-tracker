@@ -103,19 +103,36 @@ export interface SeasonNote {
   updatedAt: string;
 }
 
+export type WeatherProvider = 'open-meteo' | 'tempest';
+export type WeatherSource = 'open-meteo' | 'tempest';
+
+export interface TempestStationConfig {
+  stationId: number;
+  deviceId?: number;
+  stationName: string;
+}
+
 export interface DailyWeather {
   /** YYYY-MM-DD (primary key). */
   date: string;
   tempHighF: number | null;
   tempLowF: number | null;
   precipIn: number | null;
-  /** WMO weather code from Open-Meteo. */
+  /** WMO weather code (from Open-Meteo or mapped from Tempest). */
   weatherCode: number | null;
+  /** Daily average relative humidity (0..100%), when available (e.g., Tempest). */
+  humidityAvgPct?: number | null;
+  /** Daily peak relative humidity (0..100%), when available. */
+  humidityHighPct?: number | null;
+  /** Daily peak wind gust in mph, when available. */
+  windGustMph?: number | null;
+  /** Weather provider that supplied this day's record (omitted on legacy Open-Meteo rows). */
+  source?: WeatherSource;
   locationName?: string;
   fetchedAt: string;
 }
 
-export type LocationSource = 'gps' | 'search' | 'coordinates';
+export type LocationSource = 'gps' | 'search' | 'coordinates' | 'tempest';
 
 export interface GardenLocation {
   id: 'primary';
@@ -125,6 +142,10 @@ export interface GardenLocation {
   longitude: number;
   timeZone: string;
   source: LocationSource;
+  /** Preferred weather provider; defaults to 'open-meteo' when omitted. */
+  weatherProvider?: WeatherProvider;
+  /** Connected Tempest station metadata (API token is kept strictly on-device, never here). */
+  tempest?: TempestStationConfig;
   updatedAt: string;
 }
 
@@ -257,9 +278,26 @@ export interface ForecastDay {
   /** 0..100 precipitation probability percentage, if available. */
   precipProbPct: number | null;
   weatherCode: number | null;
+  /** Peak forecast wind gust in mph, when available. */
+  windGustMph?: number | null;
+  /** Forecast average relative humidity (0..100%), when available. */
+  humidityAvgPct?: number | null;
 }
 
-export type WeatherAlertKind = 'hard-freeze' | 'freeze' | 'frost' | 'rain-split';
+/** Real-time current yard snapshot from a connected Tempest station (cached in memory/localStorage). */
+export interface LiveOrchardConditions {
+  stationName: string;
+  /** Observation epoch in ms. */
+  observedAt: number;
+  tempF: number | null;
+  humidityPct: number | null;
+  precipTodayIn: number | null;
+  windGustMph: number | null;
+  conditions?: string;
+  weatherCode: number | null;
+}
+
+export type WeatherAlertKind = 'hard-freeze' | 'freeze' | 'frost' | 'rain-split' | 'high-wind';
 export type WeatherAlertSeverity = 'danger' | 'warning' | 'info';
 
 export interface OrchardWeatherAlert {
@@ -346,6 +384,13 @@ export interface RainImpactSummary {
   wettestHarvestDay: { date: string; precipIn: number; count: number } | null;
 }
 
+export interface HumiditySummary {
+  avgPct: number;
+  /** Growing-season (Apr–Oct) days with average humidity >= 75%. */
+  humidDays: number;
+  daysWithHumidity: number;
+}
+
 export interface WeatherYieldInsights {
   year: number;
   weatherDaysInYear: number;
@@ -359,6 +404,7 @@ export interface WeatherYieldInsights {
   tempBands: TempBandBucket[];
   peakTempBand: TempBandBucket | null;
   rainImpact: RainImpactSummary;
+  humiditySummary: HumiditySummary | null;
 }
 
 export interface SeasonWrappedSummary {

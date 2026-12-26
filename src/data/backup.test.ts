@@ -9,6 +9,7 @@ import {
   restoreBackup,
 } from './backup';
 import { db } from './db';
+import { clearTempestToken, setTempestToken } from './tempest';
 import {
   addFigSpot,
   addPhoto,
@@ -90,6 +91,49 @@ describe('backup & restore', () => {
     const summary = await restoreBackup(parsed.backup, 'merge');
     expect(summary.photos).toBe(1);
     expect(await db.photos.count()).toBe(1);
+  });
+
+  it('excludes Tempest access tokens from JSON backups while preserving station metadata and rejects token-bearing backups', async () => {
+    setTempestToken('super-secret-tempest-token-999');
+    await saveGardenLocation({
+      name: 'Orchard',
+      latitude: 35.65,
+      longitude: -97.48,
+      timeZone: 'America/Chicago',
+      source: 'tempest',
+      weatherProvider: 'tempest',
+      tempest: { stationId: 55123, deviceId: 2002, stationName: 'Backyard Tempest' },
+    });
+    await saveDailyWeather({
+      date: '2026-07-20',
+      tempHighF: 94,
+      tempLowF: 71,
+      precipIn: 0.12,
+      weatherCode: 2,
+      humidityAvgPct: 68,
+      windGustMph: 18,
+      source: 'tempest',
+      fetchedAt: '2026-07-20T22:00:00Z',
+    });
+
+    const backup = await createBackup();
+    const json = JSON.stringify(backup);
+    expect(json).not.toContain('super-secret-tempest-token-999');
+    expect(backup.location?.weatherProvider).toBe('tempest');
+    expect(backup.location?.tempest).toEqual({ stationId: 55123, deviceId: 2002, stationName: 'Backyard Tempest' });
+
+    const parsed = parseBackup(json);
+    expect(parsed.ok).toBe(true);
+
+    // Reject a tampered backup that tries to smuggle a token field inside tempest metadata
+    const tampered = parseBackup(
+      JSON.stringify({
+        ...backup,
+        location: { ...backup.location, tempest: { stationId: 55123, stationName: 'Bad', token: 'leak' } },
+      }),
+    );
+    expect(tampered.ok).toBe(false);
+    clearTempestToken();
   });
 
   it('accepts version 1 backups without figSpots and rejects malformed files', () => {

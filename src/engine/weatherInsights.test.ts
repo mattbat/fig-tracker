@@ -51,8 +51,17 @@ function fday(
   precip: number | null = 0,
   prob: number | null = 0,
   code = 0,
+  windGustMph: number | null = null,
 ): ForecastDay {
-  return { date, tempHighF: high, tempLowF: low, precipIn: precip, precipProbPct: prob, weatherCode: code };
+  return {
+    date,
+    tempHighF: high,
+    tempLowF: low,
+    precipIn: precip,
+    precipProbPct: prob,
+    weatherCode: code,
+    ...(windGustMph !== null ? { windGustMph } : {}),
+  };
 }
 
 describe('dailyGdd & estimateDailyChillHours', () => {
@@ -152,6 +161,46 @@ describe('analyzeForecastAlerts', () => {
       hasActiveHarvests: true,
     });
     expect(activeEarly.some((a) => a.kind === 'rain-split')).toBe(true);
+  });
+
+  it('flags high wind gusts (>= 35 mph warning, >= 50 mph danger) with container-aware hint', () => {
+    const calm = analyzeForecastAlerts([fday('2026-08-01', 88, 68, 0, 0, 0, 28)], { referenceDate: '2026-08-01' });
+    expect(calm.some((a) => a.kind === 'high-wind')).toBe(false);
+
+    const breezy = analyzeForecastAlerts([fday('2026-08-02', 88, 68, 0, 0, 0, 42)], {
+      referenceDate: '2026-08-01',
+      hasContainerTrees: true,
+    });
+    const windAlert = breezy.find((a) => a.kind === 'high-wind');
+    expect(windAlert?.severity).toBe('warning');
+    expect(windAlert?.title).toContain('42 mph');
+    expect(windAlert?.actionHint).toMatch(/potted figs/i);
+
+    const severe = analyzeForecastAlerts([fday('2026-08-03', 85, 65, 0, 0, 0, 54)], {
+      referenceDate: '2026-08-01',
+      hasContainerTrees: false,
+    });
+    expect(severe.find((a) => a.kind === 'high-wind')?.severity).toBe('danger');
+  });
+
+  it('satisfies high-wind alert threshold property invariants', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.float({ min: 0, max: 80, noNaN: true }), { minLength: 1, maxLength: 7 }),
+        (gusts) => {
+          const days = gusts.map((g, i) => fday(`2026-08-0${i + 1}`, 86, 68, 0, 0, 0, g));
+          const alerts = analyzeForecastAlerts(days, { referenceDate: '2026-08-01' });
+          const wind = alerts.find((a) => a.kind === 'high-wind');
+          const maxGust = Math.max(...gusts);
+          if (maxGust >= 35) {
+            expect(wind).toBeDefined();
+            expect(wind!.severity).toBe(Math.round(maxGust) >= 50 ? 'danger' : 'warning');
+          } else {
+            expect(wind).toBeUndefined();
+          }
+        },
+      ),
+    );
   });
 });
 
@@ -310,6 +359,24 @@ describe('GDD, Chill Hours, Weather-to-Yield Insights & Season Wrapped', () => {
     expect(ins.rainImpact.postRainDays).toBe(1);
     expect(ins.rainImpact.postRainAvgFigs).toBe(8);
     expect(ins.rainImpact.wettestHarvestDay?.date).toBe('2025-07-11');
+    expect(ins.humiditySummary).toBeNull();
+
+    // Humidity summary appears only when humidity data is present (e.g., from Tempest)
+    const withHumidity = weather.map((w) =>
+      w.date === '2025-07-10'
+        ? { ...w, humidityAvgPct: 60 }
+        : w.date === '2025-07-11'
+          ? { ...w, humidityAvgPct: 82 }
+          : w.date === '2025-01-15'
+            ? { ...w, humidityAvgPct: 80 }
+            : w,
+    );
+    const insHum = computeWeatherYieldInsights(enriched, withHumidity, 2025);
+    expect(insHum.humiditySummary).toEqual({
+      avgPct: 74,
+      humidDays: 1, // Jan 15 is outside Apr–Oct growing season
+      daysWithHumidity: 3,
+    });
   });
 
   it('computes Fig Wrapped summary for a single year and all-time', () => {

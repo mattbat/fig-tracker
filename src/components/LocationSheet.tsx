@@ -71,7 +71,7 @@ export function LocationSheet({
   return (
     <Sheet title="Orchard Location" onClose={onClose}>
       <p className="muted" style={{ margin: 0 }}>
-        Your location stays on this device and is only sent to Open-Meteo when fetching daily temperatures and rainfall for harvest dates.
+        Your location stays on this device and is only sent to your weather service when fetching daily temperatures and rainfall for harvest dates.
       </p>
       {error && (
         <p className="error-text" role="alert">

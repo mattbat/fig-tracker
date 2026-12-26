@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ForecastAlertStrip } from '../components/ForecastAlertStrip';
 import { EmptyState, FigPortrait, PlacementBadge, Segmented, Sheet, TopBar } from '../components/ui';
 import {
@@ -10,7 +10,7 @@ import {
 } from '../data/repo';
 import { describeWeatherCode, fetchDailyWeatherRange, isOnline } from '../data/weather';
 import { formatDisplayDate, harvestId, shiftIsoDate, todayIso } from '../engine/dates';
-import type { HarvestEntry, Placement, Tree } from '../engine/types';
+import type { HarvestEntry, LiveOrchardConditions, Placement, Tree } from '../engine/types';
 import { computeSeasonPace } from '../engine/weatherInsights';
 import type { OrchardData } from '../hooks/useOrchardData';
 
@@ -49,7 +49,11 @@ export function HarvestScreen({
   const [customCount, setCustomCount] = useState('');
   const [customNotes, setCustomNotes] = useState('');
   const [undoByDate, setUndoByDate] = useState<Record<string, UndoAction[]>>({});
+  const [liveConditions, setLiveConditions] = useState<LiveOrchardConditions | null>(null);
   const weatherFetchedRef = useRef<Set<string>>(new Set());
+  const handleLiveConditions = useCallback((next: LiveOrchardConditions | null) => {
+    setLiveConditions(next);
+  }, []);
 
   const today = todayIso();
   const dayWeather = data.weatherByDate.get(selectedDate);
@@ -247,7 +251,14 @@ export function HarvestScreen({
     }
   };
 
+  const hasContainerTrees = useMemo(
+    () => data.activeTrees.some((t) => t.placement === 'container'),
+    [data.activeTrees],
+  );
+
   const weatherMeta = dayWeather ? describeWeatherCode(dayWeather.weatherCode) : null;
+  const liveMeta = liveConditions ? describeWeatherCode(liveConditions.weatherCode) : null;
+  const showLiveChip = selectedDate === today && liveConditions !== null && liveConditions.tempF !== null;
 
   return (
     <div>
@@ -296,14 +307,29 @@ export function HarvestScreen({
                 Jump to Today
               </button>
             )}
-            {dayWeather && weatherMeta && (
+            {showLiveChip && liveConditions && liveMeta ? (
+              <span
+                className="weather-chip"
+                title={`Live from ${liveConditions.stationName}${liveConditions.conditions ? ` · ${liveConditions.conditions}` : ''}`}
+              >
+                <span aria-hidden="true">{liveMeta.icon}</span>
+                {Math.round(liveConditions.tempF!)}°F
+                {liveConditions.humidityPct !== null ? ` · ${liveConditions.humidityPct}% RH` : ''}
+                {liveConditions.precipTodayIn !== null && liveConditions.precipTodayIn >= 0.01
+                  ? ` · ${liveConditions.precipTodayIn}" rain`
+                  : ''}
+              </span>
+            ) : dayWeather && weatherMeta ? (
               <span className="weather-chip">
                 <span aria-hidden="true">{weatherMeta.icon}</span>
                 {dayWeather.tempHighF !== null ? `${Math.round(dayWeather.tempHighF)}°` : '–'}
                 {dayWeather.tempLowF !== null ? ` / ${Math.round(dayWeather.tempLowF)}°F` : ''}
+                {dayWeather.humidityAvgPct !== undefined && dayWeather.humidityAvgPct !== null
+                  ? ` · ${dayWeather.humidityAvgPct}% RH`
+                  : ''}
                 {dayWeather.precipIn ? ` · ${dayWeather.precipIn}" rain` : ''}
               </span>
-            )}
+            ) : null}
           </div>
         </div>
         <button
@@ -372,11 +398,13 @@ export function HarvestScreen({
         )}
       </section>
 
-      {/* 7-Day Forecast & Frost / Freeze / Rain-Split Alerts */}
+      {/* 7-Day Forecast & Frost / Freeze / Rain-Split / High-Wind Alerts */}
       <ForecastAlertStrip
         location={data.location}
         hasActiveHarvests={hasRecentHarvests}
+        hasContainerTrees={hasContainerTrees}
         referenceDate={today}
+        onLiveConditions={handleLiveConditions}
       />
 
       {data.activeTrees.length === 0 ? (
