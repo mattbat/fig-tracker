@@ -121,16 +121,14 @@ export function StatsScreen({
     () => computeWeatherYieldInsights(allYearFiltered, data.weather, heatmapYear),
     [allYearFiltered, data.weather, heatmapYear],
   );
-  const { records, milestones } = useMemo(
+  const { records } = useMemo(
     () => computePersonalRecordsAndMilestones(filtered, data.trees),
     [filtered, data.trees],
   );
-
-  const latestMilestone = useMemo(() => {
-    const reached = milestones.filter((m) => m.reached);
-    return reached[reached.length - 1] ?? null;
-  }, [milestones]);
-  const nextMilestone = useMemo(() => milestones.find((m) => !m.reached) ?? null, [milestones]);
+  const visibleRecords = useMemo(
+    () => (year === 'all' ? records : records.filter((r) => r.id !== 'best-season')),
+    [records, year],
+  );
 
   const currentSeasonNote = useMemo(
     () => data.seasonNotes.find((n) => n.year === heatmapYear)?.notes ?? '',
@@ -753,16 +751,16 @@ export function StatsScreen({
 
           {/* Compact Personal Records + Link to Past Records Page */}
           <Section
-            title="Personal Records"
+            title={year === 'all' ? 'Personal Records · All Time' : `Personal Records · ${year}`}
             aside={
               <button type="button" className="btn btn-sm btn-secondary" onClick={onOpenRecords}>
                 Past Records ›
               </button>
             }
           >
-            <div className="card stack">
+            <div className="card">
               <div className="kpi-grid" style={{ marginBottom: 0 }}>
-                {records.map((r) => (
+                {visibleRecords.map((r) => (
                   <div key={r.id} className="kpi" style={{ background: 'var(--card-warm)' }}>
                     <div className="kpi-label">{r.label}</div>
                     <div className="kpi-value" style={{ fontSize: '1.15rem' }}>
@@ -771,18 +769,6 @@ export function StatsScreen({
                     <div className="kpi-sub">{r.detail}</div>
                   </div>
                 ))}
-              </div>
-              <div className="row-between" style={{ paddingTop: 6, borderTop: '1px solid var(--border)' }}>
-                <span className="muted">
-                  {latestMilestone
-                    ? `★ Latest milestone: ${latestMilestone.label}${nextMilestone ? ` · Next: ${nextMilestone.label}` : ''}`
-                    : nextMilestone
-                      ? `Next milestone: ${nextMilestone.label}`
-                      : 'All milestones reached!'}
-                </span>
-                <button type="button" className="btn-ghost" onClick={onOpenRecords}>
-                  View History ›
-                </button>
               </div>
             </div>
           </Section>
