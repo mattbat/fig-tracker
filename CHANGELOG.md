@@ -2,6 +2,17 @@
 
 All notable changes to Fig Tracker are recorded here.
 
+## 0.5.1 (2026-12-26)
+
+### Improved
+
+- Added 1,500 and 2,000 fig milestones to Personal Records and kept milestones growing automatically every 500 figs beyond 2,500 so there’s always a next goal to chase.
+- Clarified Tempest setup instructions to note that tokens are created on the Tempest website (not the mobile app), replaced technical "JSON" wording with plain backup language, removed the duplicate Sync Weather button from Stats, and simplified the Personal Records card on Stats to clearly show its season scope without the duplicate milestone/history row.
+
+### Fixed
+
+- Opening Past Records, Tree Profiles, or switching tabs now starts cleanly at the top of the screen, and tapping Back restores your previous scroll position and Stats filters (such as All Time).
+
 ## 0.5.0 (2026-12-26)
 
 ### New
