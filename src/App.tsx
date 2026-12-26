@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { InstallHint } from './components/InstallHint';
 import { ShareCardSheet } from './components/ShareCardSheet';
 import { TreeFormSheet } from './components/TreeFormSheet';
@@ -18,6 +18,7 @@ import { OrchardScreen } from './screens/OrchardScreen';
 import { RecordsScreen } from './screens/RecordsScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { StatsScreen } from './screens/StatsScreen';
+import { DEFAULT_STATS_VIEW_STATE, type StatsViewState } from './screens/statsViewState';
 import { TreeDetailScreen } from './screens/TreeDetailScreen';
 import { blockZoom, trackAppHeight } from './viewport';
 
@@ -27,11 +28,42 @@ export function App() {
   const [selectedDate, setSelectedDate] = useState<string>(() => todayIso());
   const [openTreeId, setOpenTreeId] = useState<string | null>(null);
   const [showRecords, setShowRecords] = useState(false);
+  const [statsViewState, setStatsViewState] = useState<StatsViewState>(DEFAULT_STATS_VIEW_STATE);
   const [addingTree, setAddingTree] = useState(false);
   const [shareCard, setShareCard] = useState<ShareCardKind | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
   const [whatsNewDismissed, setWhatsNewDismissed] = useState(false);
   const autoSyncInFlightRef = useRef(false);
+  const pendingScrollRef = useRef<number | null>(null);
+  const treeReturnScrollRef = useRef(0);
+  const recordsReturnScrollRef = useRef(0);
+
+  const currentScrollY = () =>
+    typeof window !== 'undefined'
+      ? window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0
+      : 0;
+
+  const openTreeProfile = (id: string) => {
+    treeReturnScrollRef.current = currentScrollY();
+    pendingScrollRef.current = 0;
+    setOpenTreeId(id);
+  };
+
+  const closeTreeProfile = () => {
+    pendingScrollRef.current = treeReturnScrollRef.current;
+    setOpenTreeId(null);
+  };
+
+  const openRecordsScreen = () => {
+    recordsReturnScrollRef.current = currentScrollY();
+    pendingScrollRef.current = 0;
+    setShowRecords(true);
+  };
+
+  const closeRecordsScreen = () => {
+    pendingScrollRef.current = recordsReturnScrollRef.current;
+    setShowRecords(false);
+  };
 
   useEffect(() => {
     const stopHeight = trackAppHeight();
@@ -41,6 +73,22 @@ export function App() {
       stopZoom();
     };
   }, []);
+
+  // Scroll to top when opening a new screen or switching tabs; restore prior scroll position on Back.
+  useLayoutEffect(() => {
+    if (pendingScrollRef.current === null) return;
+    const targetY = pendingScrollRef.current;
+    pendingScrollRef.current = null;
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      try {
+        window.scrollTo(0, targetY);
+      } catch {
+        // Ignore unimplemented scrollTo in test environments
+      }
+    }
+    document.documentElement.scrollTop = targetY;
+    document.body.scrollTop = targetY;
+  }, [tab, showRecords, openTreeId]);
 
   // Quietly auto-sync orchard weather on launch, location/source change, or returning to the app.
   const locationSyncKey = data.location ? locationCacheKey(data.location) : '';
@@ -116,17 +164,14 @@ export function App() {
           <TreeDetailScreen
             tree={openTree}
             data={data}
-            onBack={() => setOpenTreeId(null)}
+            onBack={closeTreeProfile}
             onShareTreeCard={(treeId, creditPerson) => setShareCard({ type: 'tree', treeId, creditPerson })}
           />
         ) : showRecords ? (
           <RecordsScreen
             data={data}
-            onBack={() => setShowRecords(false)}
-            onOpenTree={(id) => {
-              setShowRecords(false);
-              setOpenTreeId(id);
-            }}
+            onBack={closeRecordsScreen}
+            onOpenTree={openTreeProfile}
           />
         ) : tab === 'harvest' ? (
           <HarvestScreen
@@ -134,28 +179,30 @@ export function App() {
             selectedDate={selectedDate}
             onSelectDate={setSelectedDate}
             onAddTree={() => setAddingTree(true)}
-            onOpenTree={(id) => setOpenTreeId(id)}
+            onOpenTree={openTreeProfile}
             onShareDaily={(date) => setShareCard({ type: 'daily', date })}
           />
         ) : tab === 'orchard' ? (
           <OrchardScreen
             data={data}
             onAddTree={() => setAddingTree(true)}
-            onOpenTree={(id) => setOpenTreeId(id)}
+            onOpenTree={openTreeProfile}
           />
         ) : tab === 'cuttings' ? (
           <CuttingsScreen
             data={data}
-            onOpenTree={(id) => setOpenTreeId(id)}
+            onOpenTree={openTreeProfile}
             onShareTreeCard={(treeId, creditPerson) => setShareCard({ type: 'tree', treeId, creditPerson })}
             onShareCuttingsCard={() => setShareCard({ type: 'cuttings' })}
           />
         ) : tab === 'stats' ? (
           <StatsScreen
             data={data}
-            onOpenTree={(id) => setOpenTreeId(id)}
+            onOpenTree={openTreeProfile}
             onShareSeason={(year) => setShareCard({ type: 'season', year })}
-            onOpenRecords={() => setShowRecords(true)}
+            onOpenRecords={openRecordsScreen}
+            viewState={statsViewState}
+            onChangeViewState={setStatsViewState}
           />
         ) : (
           <SettingsScreen data={data} />
@@ -165,6 +212,7 @@ export function App() {
       <TabBar
         active={tab}
         onChange={(next) => {
+          pendingScrollRef.current = 0;
           setOpenTreeId(null);
           setShowRecords(false);
           setTab(next);

@@ -13,8 +13,8 @@ import {
 } from '../components/Charts';
 import { EmptyState, FigPortrait, Section, Segmented, TopBar } from '../components/ui';
 import { exportAndShareChart, type ChartExportLegendItem } from '../data/exportChartImage';
-import { saveSeasonNote, saveWeatherBatch } from '../data/repo';
-import { fetchFullSeasonWeatherWithStats, isTempestActive } from '../data/weather';
+import { saveSeasonNote } from '../data/repo';
+import { isTempestActive } from '../data/weather';
 import {
   availableYears,
   buildCumulativeByTree,
@@ -42,6 +42,7 @@ import {
   computeWeatherYieldInsights,
 } from '../engine/weatherInsights';
 import type { OrchardData } from '../hooks/useOrchardData';
+import { DEFAULT_STATS_VIEW_STATE, type StatsViewState } from './statsViewState';
 
 type FullScreenChartId = 'timeline' | 'heatmap' | 'yoy' | 'ripening';
 const YOY_COLORS = ['#3F1F3A', '#5D703E', '#C9884B', '#B5443C', '#3B7EA1'];
@@ -51,11 +52,15 @@ export function StatsScreen({
   onOpenTree,
   onShareSeason,
   onOpenRecords,
+  viewState,
+  onChangeViewState,
 }: {
   data: OrchardData;
   onOpenTree: (treeId: string) => void;
   onShareSeason: (year: number | 'all') => void;
   onOpenRecords: () => void;
+  viewState?: StatsViewState;
+  onChangeViewState?: (updater: (prev: StatsViewState) => StatsViewState) => void;
 }) {
   const currentYear = new Date().getFullYear();
   const years = useMemo(() => availableYears(data.enriched, currentYear), [data.enriched, currentYear]);
@@ -64,23 +69,40 @@ export function StatsScreen({
     return withData ?? currentYear;
   }, [years, data.enriched, currentYear]);
 
-  const [selectedYear, setSelectedYear] = useState<number | 'all' | null>(null);
+  const [localView, setLocalView] = useState<StatsViewState>(DEFAULT_STATS_VIEW_STATE);
+  const view = viewState ?? localView;
+  const updateView = onChangeViewState ?? setLocalView;
+
+  const {
+    selectedYear,
+    placement,
+    variety,
+    treeId,
+    timelinePeriod,
+    timelineGroup,
+    cumulativeGroup,
+    ripeningGroup,
+    showWeather,
+    rankMode,
+  } = view;
   const year = selectedYear ?? defaultYear;
-  const [placement, setPlacement] = useState<'all' | Placement>('all');
-  const [variety, setVariety] = useState<string>('all');
-  const [treeId, setTreeId] = useState<string>('all');
-  const [timelinePeriod, setTimelinePeriod] = useState<'monthly' | 'daily'>('monthly');
-  const [timelineGroup, setTimelineGroup] = useState<'summary' | 'by-tree'>('summary');
-  const [cumulativeGroup, setCumulativeGroup] = useState<'by-year' | 'by-tree'>('by-year');
-  const [ripeningGroup, setRipeningGroup] = useState<'by-variety' | 'by-tree'>('by-variety');
-  const [showWeather, setShowWeather] = useState(true);
-  const [rankMode, setRankMode] = useState<'tree' | 'variety'>('tree');
+
+  const setSelectedYear = (v: number | 'all' | null) => updateView((prev) => ({ ...prev, selectedYear: v }));
+  const setPlacement = (v: 'all' | Placement) => updateView((prev) => ({ ...prev, placement: v }));
+  const setVariety = (v: string) => updateView((prev) => ({ ...prev, variety: v }));
+  const setTreeId = (v: string) => updateView((prev) => ({ ...prev, treeId: v }));
+  const setTimelinePeriod = (v: 'monthly' | 'daily') => updateView((prev) => ({ ...prev, timelinePeriod: v }));
+  const setTimelineGroup = (v: 'summary' | 'by-tree') => updateView((prev) => ({ ...prev, timelineGroup: v }));
+  const setCumulativeGroup = (v: 'by-year' | 'by-tree') => updateView((prev) => ({ ...prev, cumulativeGroup: v }));
+  const setRipeningGroup = (v: 'by-variety' | 'by-tree') => updateView((prev) => ({ ...prev, ripeningGroup: v }));
+  const setShowWeather = (v: boolean | ((cur: boolean) => boolean)) =>
+    updateView((prev) => ({ ...prev, showWeather: typeof v === 'function' ? v(prev.showWeather) : v }));
+  const setRankMode = (v: 'tree' | 'variety') => updateView((prev) => ({ ...prev, rankMode: v }));
+
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const [noteSaved, setNoteSaved] = useState(false);
   const [fullScreenChart, setFullScreenChart] = useState<FullScreenChartId | null>(null);
   const [fitMode, setFitMode] = useState<ChartFitMode>('wide');
-  const [syncingSeasonWx, setSyncingSeasonWx] = useState(false);
-  const [seasonWxMsg, setSeasonWxMsg] = useState('');
 
   const varieties = useMemo(() => [...new Set(data.trees.map((t) => t.variety))].sort(), [data.trees]);
 
@@ -123,37 +145,14 @@ export function StatsScreen({
     () => computeWeatherYieldInsights(allYearFiltered, data.weather, heatmapYear),
     [allYearFiltered, data.weather, heatmapYear],
   );
-  const { records, milestones } = useMemo(
+  const { records } = useMemo(
     () => computePersonalRecordsAndMilestones(filtered, data.trees),
     [filtered, data.trees],
   );
-
-  const handleSyncSeasonWeather = async () => {
-    if (!data.location || syncingSeasonWx) return;
-    setSyncingSeasonWx(true);
-    setSeasonWxMsg('');
-    try {
-      const res = await fetchFullSeasonWeatherWithStats(data.location, heatmapYear);
-      await saveWeatherBatch(res.rows);
-      const srcNote =
-        res.tempestDays > 0
-          ? res.fallbackDays > 0
-            ? ` (${res.tempestDays} Tempest · ${res.fallbackDays} Open-Meteo fallback)`
-            : ' from Tempest'
-          : '';
-      setSeasonWxMsg(`Synced ${res.rows.length} weather days for ${heatmapYear}${srcNote} (including winter chill window).`);
-    } catch (e) {
-      setSeasonWxMsg(e instanceof Error ? e.message : 'Could not sync season weather.');
-    } finally {
-      setSyncingSeasonWx(false);
-    }
-  };
-
-  const latestMilestone = useMemo(() => {
-    const reached = milestones.filter((m) => m.reached);
-    return reached[reached.length - 1] ?? null;
-  }, [milestones]);
-  const nextMilestone = useMemo(() => milestones.find((m) => !m.reached) ?? null, [milestones]);
+  const visibleRecords = useMemo(
+    () => (year === 'all' ? records : records.filter((r) => r.id !== 'best-season')),
+    [records, year],
+  );
 
   const currentSeasonNote = useMemo(
     () => data.seasonNotes.find((n) => n.year === heatmapYear)?.notes ?? '',
@@ -327,7 +326,7 @@ export function StatsScreen({
       {data.enriched.length === 0 ? (
         <EmptyState
           title="No harvests logged yet"
-          body="Log figs on your Garden Walk or import your 2025 JSON file in Settings to unlock charts, heatmaps, and ripening windows."
+          body="Log figs on your Garden Walk or import a backup file in Settings to unlock charts, heatmaps, and ripening windows."
         />
       ) : (
         <>
@@ -601,32 +600,12 @@ export function StatsScreen({
           </Section>
 
           {/* Climate, GDD, Chill Hours & Weather-to-Yield Insights */}
-          <Section
-            title={`Climate & Weather Insights · ${heatmapYear}`}
-            aside={
-              data.location ? (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-olive"
-                  disabled={syncingSeasonWx}
-                  onClick={() => void handleSyncSeasonWeather()}
-                >
-                  {syncingSeasonWx ? 'Syncing…' : 'Sync Weather'}
-                </button>
-              ) : undefined
-            }
-          >
+          <Section title={`Climate & Weather Insights · ${heatmapYear}`}>
             <div className="card stack">
-              {seasonWxMsg && (
-                <p className="callout" role="status" style={{ margin: 0 }}>
-                  {seasonWxMsg}
-                </p>
-              )}
-
               {weatherInsights.weatherDaysInYear === 0 && chillSummary.daysWithData === 0 ? (
                 <p className="muted" style={{ margin: 0 }}>
                   {data.location
-                    ? `Tap Sync Weather to fetch daily temperatures and rainfall for ${heatmapYear} (and winter chill hours) from ${isTempestActive(data.location) ? 'your Tempest station (with Open-Meteo fallback)' : 'Open-Meteo'}.`
+                    ? `Daily weather for ${heatmapYear} syncs automatically from ${isTempestActive(data.location) ? 'your Tempest station (with Open-Meteo fallback)' : 'Open-Meteo'} when online, or tap Sync Weather in Settings.`
                     : 'Set your orchard location in Settings to unlock Growing Degree Days (GDD), winter chill hours, and weather-to-yield insights.'}
                 </p>
               ) : (
@@ -653,7 +632,7 @@ export function StatsScreen({
                       <div className="kpi-sub">
                         {chillSummary.daysWithData > 0
                           ? `${chillSummary.windowLabel} · ${chillSummary.daysWithData}d`
-                          : 'Sync full season for winter'}
+                          : 'Sync weather in Settings'}
                       </div>
                     </div>
 
@@ -796,16 +775,16 @@ export function StatsScreen({
 
           {/* Compact Personal Records + Link to Past Records Page */}
           <Section
-            title="Personal Records"
+            title={year === 'all' ? 'Personal Records · All Time' : `Personal Records · ${year}`}
             aside={
               <button type="button" className="btn btn-sm btn-secondary" onClick={onOpenRecords}>
                 Past Records ›
               </button>
             }
           >
-            <div className="card stack">
+            <div className="card">
               <div className="kpi-grid" style={{ marginBottom: 0 }}>
-                {records.map((r) => (
+                {visibleRecords.map((r) => (
                   <div key={r.id} className="kpi" style={{ background: 'var(--card-warm)' }}>
                     <div className="kpi-label">{r.label}</div>
                     <div className="kpi-value" style={{ fontSize: '1.15rem' }}>
@@ -814,18 +793,6 @@ export function StatsScreen({
                     <div className="kpi-sub">{r.detail}</div>
                   </div>
                 ))}
-              </div>
-              <div className="row-between" style={{ paddingTop: 6, borderTop: '1px solid var(--border)' }}>
-                <span className="muted">
-                  {latestMilestone
-                    ? `★ Latest milestone: ${latestMilestone.label}${nextMilestone ? ` · Next: ${nextMilestone.label}` : ''}`
-                    : nextMilestone
-                      ? `Next milestone: ${nextMilestone.label}`
-                      : 'All milestones reached!'}
-                </span>
-                <button type="button" className="btn-ghost" onClick={onOpenRecords}>
-                  View History ›
-                </button>
               </div>
             </div>
           </Section>

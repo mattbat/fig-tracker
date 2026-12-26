@@ -337,7 +337,7 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
           )}
           <div className="backup-actions">
             <button type="button" className="btn btn-wide" onClick={() => void handleBackup()}>
-              Back Up Orchard (JSON)
+              Back Up Orchard
             </button>
             <div className="backup-actions-row">
               <button
@@ -357,7 +357,7 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
             type="file"
             accept=".json,application/json"
             style={{ display: 'none' }}
-            aria-label="Choose Fig Tracker JSON backup file"
+            aria-label="Choose Fig Tracker backup file"
             onChange={(e) => void handleFileChosen(e)}
           />
         </div>
@@ -476,13 +476,13 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
               <strong>Shareable Harvest Cards &amp; Fig Wrapped:</strong> Tap <b>Share Card</b> from Today’s Basket, Harvest Analytics (choose Season Summary or Fig Wrapped), or any Tree Profile to generate a polished PNG postcard ready for text messages.
             </p>
             <p style={{ margin: 0 }}>
-              <strong>Local Photos:</strong> Optionally attach compressed photos to trees or Fig Spots. Regular JSON backups stay lightweight plain text unless you check <b>Include local photos</b>.
+              <strong>Local Photos:</strong> Optionally attach compressed photos to trees or Fig Spots. Regular backups stay lightweight unless you check <b>Include local photos</b>.
             </p>
             <p style={{ margin: 0 }}>
               <strong>Fig Spots:</strong> On the Cuttings tab, switch to <b>Fig Spots</b> to pin places where you’ve spotted fig trees in the wild—with field notes and one-tap directions in Google Maps.
             </p>
             <p style={{ margin: 0 }}>
-              <strong>Backups:</strong> Use <b>Back Up JSON</b> periodically to save a plain-text copy to Files or iCloud Drive.
+              <strong>Backups:</strong> Use <b>Back Up Orchard</b> periodically to save a backup copy to Files or iCloud Drive.
             </p>
           </div>
         </Sheet>

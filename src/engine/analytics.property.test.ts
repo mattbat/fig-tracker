@@ -1,7 +1,9 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  buildMilestoneTargets,
   buildYearOverYearCumulative,
+  computePersonalRecordsAndMilestones,
   dailyTotals,
   enrichHarvests,
   monthlyTotals,
@@ -112,6 +114,39 @@ describe('analytics invariants (property tests)', () => {
           expect(resolved).toBe(after);
         } else {
           expect(resolved).not.toBe(after);
+        }
+      }),
+    );
+  });
+
+  it('keeps extending milestones every 500 figs with an unreached next target', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 12000 }), (total) => {
+        const targets = buildMilestoneTargets(total);
+        expect(targets.slice(0, 9)).toEqual([10, 50, 100, 250, 500, 1000, 1500, 2000, 2500]);
+        expect(targets[targets.length - 1]!).toBeGreaterThan(total);
+        for (let i = 6; i < targets.length; i++) {
+          expect(targets[i]! - targets[i - 1]!).toBe(500);
+        }
+
+        const tree: Tree = {
+          id: 't1',
+          name: 'Celeste',
+          variety: 'Celeste',
+          placement: 'in-ground',
+          figArt: 'purple-bronze',
+          origin: 'purchased',
+          sortOrder: 0,
+          status: 'active',
+          createdAt: '2022-01-01T00:00:00Z',
+          updatedAt: '2022-01-01T00:00:00Z',
+        };
+        const harvests: HarvestEntry[] =
+          total > 0 ? [{ id: 't1::2026-08-01', treeId: 't1', date: '2026-08-01', count: total, updatedAt: '' }] : [];
+        const { milestones } = computePersonalRecordsAndMilestones(enrichHarvests([tree], harvests, []), [tree]);
+        expect(milestones[milestones.length - 1]!.reached).toBe(false);
+        for (const m of milestones) {
+          expect(m.reached).toBe(m.target <= total);
         }
       }),
     );

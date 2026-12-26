@@ -643,7 +643,24 @@ export function findFreezeDates(
   return { lastSpringFreeze, firstFallFreeze };
 }
 
-const MILESTONE_TARGETS = [10, 50, 100, 250, 500, 1000, 2500] as const;
+const BASE_MILESTONE_TARGETS = [10, 50, 100, 250, 500, 1000, 1500, 2000, 2500] as const;
+const MILESTONE_STEP_AFTER_BASE = 500;
+
+/**
+ * Builds the ordered list of fig harvest milestone targets:
+ * starts with 10, 50, 100, 250, 500, 1000, 1500, 2000, 2500 and keeps extending
+ * by 500 figs so there is always a next milestone to chase beyond 2,500.
+ */
+export function buildMilestoneTargets(totalFigs: number): number[] {
+  const targets: number[] = [...BASE_MILESTONE_TARGETS];
+  const safeTotal = Number.isFinite(totalFigs) && totalFigs > 0 ? totalFigs : 0;
+  let last = targets[targets.length - 1]!;
+  while (safeTotal >= last) {
+    last += MILESTONE_STEP_AFTER_BASE;
+    targets.push(last);
+  }
+  return targets;
+}
 
 export function computePersonalRecordsAndMilestones(
   entries: readonly EnrichedHarvest[],
@@ -713,18 +730,20 @@ export function computePersonalRecordsAndMilestones(
   }
 
   // Milestones tracked across the provided entries (season or lifetime)
+  const totalFigs = daily.reduce((sum, d) => sum + d.count, 0);
+  const milestoneTargets = buildMilestoneTargets(totalFigs);
   let running = 0;
   const reachedDates = new Map<number, string>();
   for (const d of daily) {
     running += d.count;
-    for (const target of MILESTONE_TARGETS) {
+    for (const target of milestoneTargets) {
       if (running >= target && !reachedDates.has(target)) {
         reachedDates.set(target, d.date);
       }
     }
   }
 
-  const milestones: Milestone[] = MILESTONE_TARGETS.map((target) => ({
+  const milestones: Milestone[] = milestoneTargets.map((target) => ({
     id: `m-${target}`,
     label: `${target.toLocaleString()} Figs`,
     target,

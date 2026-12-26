@@ -3,6 +3,7 @@ import {
   availableYears,
   buildCumulativeByTree,
   buildCuttingsLedger,
+  buildMilestoneTargets,
   buildRecordHistory,
   buildSeasonHeatmap,
   buildYearOverYearCumulative,
@@ -218,6 +219,12 @@ describe('analytics aggregations, heatmaps, ripening windows, and records', () =
     expect(records.find((r) => r.id === 'streak')?.value).toBe('2 days');
     expect(milestones.find((m) => m.target === 100)?.reached).toBe(true);
     expect(milestones.find((m) => m.target === 250)?.reached).toBe(false);
+    expect(milestones.map((m) => m.target)).toEqual([10, 50, 100, 250, 500, 1000, 1500, 2000, 2500]);
+
+    // Beyond 2,500 figs, milestones keep extending every 500 figs so there's always a next target
+    expect(buildMilestoneTargets(1200)).toEqual([10, 50, 100, 250, 500, 1000, 1500, 2000, 2500]);
+    expect(buildMilestoneTargets(2500)).toEqual([10, 50, 100, 250, 500, 1000, 1500, 2000, 2500, 3000]);
+    expect(buildMilestoneTargets(3650)).toEqual([10, 50, 100, 250, 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000]);
 
     const ledger = buildCuttingsLedger(trees, events);
     expect(ledger).toHaveLength(2);

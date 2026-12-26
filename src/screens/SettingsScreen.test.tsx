@@ -43,7 +43,7 @@ describe('SettingsScreen', () => {
     expect(await screen.findByText('Fox Hill')).toBeInTheDocument();
 
     // Backup & CSV export
-    await user.click(screen.getByRole('button', { name: 'Back Up Orchard (JSON)' }));
+    await user.click(screen.getByRole('button', { name: 'Back Up Orchard' }));
     expect(await screen.findByText(/Backup file downloaded/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Export CSV' }));
     expect(await screen.findByText(/CSV file downloaded/i)).toBeInTheDocument();
@@ -67,8 +67,8 @@ describe('SettingsScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Sync Weather' }));
     expect(await screen.findByText(/Synced \d+ weather days across/i)).toBeInTheDocument();
 
-    // Import / Restore JSON
-    const input = screen.getByLabelText('Choose Fig Tracker JSON backup file');
+    // Import / Restore backup
+    const input = screen.getByLabelText('Choose Fig Tracker backup file');
     const file = new File([backupJson], 'backup.json', { type: 'application/json' });
     Object.defineProperty(file, 'text', { value: async () => backupJson });
     fireEvent.change(input, { target: { files: [file] } });

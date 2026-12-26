@@ -82,7 +82,7 @@ export function parseBackup(text: string): ParseResult {
   try {
     data = JSON.parse(text);
   } catch {
-    return { ok: false, message: "This file isn't valid JSON and can't be read." };
+    return { ok: false, message: "This file can't be read. Please choose a Fig Tracker backup file." };
   }
   if (!isObject(data) || data.format !== BACKUP_FORMAT) {
     return { ok: false, message: "This file isn't a Fig Tracker backup." };
