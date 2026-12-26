@@ -73,12 +73,17 @@ test('full orchard workflow: add trees, log figs, view stats, share card, and ba
   await expect(page.getByRole('dialog', { name: 'Daily Harvest by Tree' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Close' }).click();
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  await page.getByRole('button', { name: /Past Records/ }).click();
+  const pastRecordsBtn = page.getByRole('button', { name: /Past Records/ });
+  await pastRecordsBtn.scrollIntoViewIfNeeded();
+  const statsScrollBeforeRecords = await page.evaluate(() => window.scrollY);
+  expect(statsScrollBeforeRecords).toBeGreaterThan(200);
+  await pastRecordsBtn.click();
   await expect(page.getByRole('heading', { name: /Past Records & Milestones/ })).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByText('Top Producers')).toBeVisible();
+  const restoredStatsScroll = await page.evaluate(() => window.scrollY);
+  expect(Math.abs(restoredStatsScroll - statsScrollBeforeRecords)).toBeLessThanOrEqual(40);
   await expect(page.getByText('Ripening Windows')).toBeVisible();
   await expect(page.getByText(/Climate & Weather Insights/)).toBeVisible();
 
