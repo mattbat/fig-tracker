@@ -23,14 +23,32 @@ test('full orchard workflow: add trees, log figs, view stats, share card, and ba
   await expect(page.getByLabel('Edit count for Celeste, currently 6')).toBeVisible();
   await expect(page.getByRole('button', { name: /Undo/ })).toHaveCount(1);
 
+  // Open Mini Harvest Calendar picker on Garden Walk and verify today's pick count is shown
+  await page.getByRole('button', { name: 'Choose harvest date' }).click();
+  await expect(page.getByRole('region', { name: 'Harvest date calendar' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /6 figs, today/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Harvest date calendar' })).toHaveCount(0);
+
   // Open daily share card preview
   await page.getByRole('button', { name: 'Share Card' }).click();
   await expect(page.getByAltText('Shareable harvest card preview')).toBeVisible();
   await page.getByRole('button', { name: 'Done' }).click();
 
-  // Check Orchard, Cuttings tab (right of Orchard), & Tree Detail
+  // Check Orchard, Bulk Event Logging, Cuttings tab (right of Orchard), & Tree Detail
   await page.getByRole('button', { name: /Orchard/ }).click();
   await expect(page.getByText('Celeste')).toBeVisible();
+  await page.getByRole('button', { name: '+ Log Event', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Log Orchard Event' })).toBeVisible();
+  const bulkSheetFits = await page.evaluate(() => {
+    const body = document.querySelector('.sheet-body');
+    return !!body && body.scrollWidth <= body.clientWidth + 1;
+  });
+  expect(bulkSheetFits).toBe(true);
+  await expect(page.getByRole('radio', { name: /Planted/i })).toHaveCount(0);
+  await page.getByLabel('Shared Notes (optional)').fill('Spring fish emulsion');
+  await page.getByRole('button', { name: 'Save for 1 Tree' }).click();
+  await expect(page.getByText(/Logged .*Fertilized/)).toBeVisible();
   await page.getByRole('button', { name: 'Cuttings', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Cuttings', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);

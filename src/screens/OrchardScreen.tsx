@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { BulkEventSheet, type BulkEventResult } from '../components/BulkEventSheet';
 import { EmptyState, FigPortrait, PlacementBadge, Segmented, TopBar } from '../components/ui';
 import { computeTreeLifetimeStats } from '../engine/analytics';
+import { EVENT_META } from '../engine/eventMeta';
 import type { Placement, TreeStatus } from '../engine/types';
 import type { OrchardData } from '../hooks/useOrchardData';
 
@@ -16,6 +18,14 @@ export function OrchardScreen({
   const [statusFilter, setStatusFilter] = useState<TreeStatus>('active');
   const [placementFilter, setPlacementFilter] = useState<'all' | Placement>('all');
   const [search, setSearch] = useState('');
+  const [bulkLogging, setBulkLogging] = useState(false);
+  const [lastBulkResult, setLastBulkResult] = useState<BulkEventResult | null>(null);
+
+  useEffect(() => {
+    if (!lastBulkResult) return;
+    const timer = window.setTimeout(() => setLastBulkResult(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [lastBulkResult]);
 
   const lifetimeByTree = useMemo(() => {
     const map = new Map<string, number>();
@@ -40,11 +50,39 @@ export function OrchardScreen({
       <TopBar
         title="Orchard"
         action={
-          <button type="button" className="btn btn-sm" onClick={onAddTree}>
-            + Add Tree
-          </button>
+          <>
+            {data.activeTrees.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                onClick={() => setBulkLogging(true)}
+              >
+                + Log Event
+              </button>
+            )}
+            <button type="button" className="btn btn-sm" onClick={onAddTree}>
+              + Add Tree
+            </button>
+          </>
         }
       />
+
+      {lastBulkResult && (
+        <aside className="callout bulk-saved-banner" role="status">
+          <span>
+            Logged <strong>{EVENT_META[lastBulkResult.type].icon} {EVENT_META[lastBulkResult.type].label}</strong> for{' '}
+            {lastBulkResult.count} {lastBulkResult.count === 1 ? 'tree' : 'trees'}.
+          </span>
+          <button
+            type="button"
+            className="btn-link"
+            onClick={() => setLastBulkResult(null)}
+            aria-label="Dismiss confirmation"
+          >
+            Dismiss
+          </button>
+        </aside>
+      )}
 
       <div className="stack" style={{ marginBottom: 14 }}>
         <div className="row-between" style={{ flexWrap: 'wrap' }}>
@@ -137,6 +175,16 @@ export function OrchardScreen({
             );
           })}
         </div>
+      )}
+
+      {bulkLogging && (
+        <BulkEventSheet
+          trees={data.activeTrees}
+          events={data.events}
+          initialPlacement={placementFilter}
+          onClose={() => setBulkLogging(false)}
+          onSaved={setLastBulkResult}
+        />
       )}
     </div>
   );

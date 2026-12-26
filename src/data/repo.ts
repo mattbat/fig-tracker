@@ -1,4 +1,5 @@
 import { harvestId, isValidIsoDate } from '../engine/dates';
+import type { BulkEventType } from '../engine/eventMeta';
 import type {
   CuttingLocation,
   DailyWeather,
@@ -214,6 +215,36 @@ export async function addTreeEvent(input: NewEventInput): Promise<TreeEvent> {
     }
   });
   return event;
+}
+
+export interface BulkEventInput {
+  treeIds: readonly string[];
+  date: string;
+  type: BulkEventType;
+  notes?: string;
+}
+
+/**
+ * Logs a shared orchard-care event across multiple trees in a single transaction.
+ * Only group-appropriate event types (non-placement-changing, non-cutting) are accepted.
+ */
+export async function addBulkTreeEvents(input: BulkEventInput): Promise<TreeEvent[]> {
+  const uniqueIds = [...new Set(input.treeIds.filter(Boolean))];
+  if (uniqueIds.length === 0) return [];
+  const createdAt = new Date().toISOString();
+  const cleanNotes = input.notes?.trim() || undefined;
+  const events: TreeEvent[] = uniqueIds.map((treeId) => ({
+    id: makeId('ev'),
+    treeId,
+    date: input.date,
+    type: input.type,
+    ...(cleanNotes ? { notes: cleanNotes } : {}),
+    createdAt,
+  }));
+  await db.transaction('rw', db.events, async () => {
+    await db.events.bulkPut(events);
+  });
+  return events;
 }
 
 export async function updateTreeEvent(

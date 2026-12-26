@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ForecastAlertStrip } from '../components/ForecastAlertStrip';
+import { HarvestCalendarPicker } from '../components/HarvestCalendarPicker';
 import { EmptyState, FigPortrait, PlacementBadge, Segmented, Sheet, TopBar } from '../components/ui';
 import {
   adjustDailyHarvest,
@@ -49,6 +50,7 @@ export function HarvestScreen({
   const [customCount, setCustomCount] = useState('');
   const [customNotes, setCustomNotes] = useState('');
   const [undoByDate, setUndoByDate] = useState<Record<string, UndoAction[]>>({});
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [liveConditions, setLiveConditions] = useState<LiveOrchardConditions | null>(null);
   const weatherFetchedRef = useRef<Set<string>>(new Set());
   const handleLiveConditions = useCallback((next: LiveOrchardConditions | null) => {
@@ -277,32 +279,33 @@ export function HarvestScreen({
       />
 
       {/* Date Navigation & Weather Strip */}
-      <div className="date-strip">
+      <div className={calendarOpen ? 'date-strip date-strip-open' : 'date-strip'}>
         <button
           type="button"
           className="icon-btn"
           aria-label="Previous day"
-          onClick={() => onSelectDate(shiftIsoDate(selectedDate, -1))}
+          onClick={() => {
+            onSelectDate(shiftIsoDate(selectedDate, -1));
+            setCalendarOpen(false);
+          }}
         >
           ‹
         </button>
         <div className="date-center">
-          <label className="date-picker-label">
+          <button
+            type="button"
+            className="date-picker-btn"
+            aria-label="Choose harvest date"
+            aria-expanded={calendarOpen}
+            onClick={() => setCalendarOpen((v) => !v)}
+          >
             <span>{formatDisplayDate(selectedDate)}</span>
-            <span aria-hidden="true">▾</span>
-            <input
-              type="date"
-              className="date-input-hidden"
-              aria-label="Harvest date"
-              value={selectedDate}
-              max={today}
-              onChange={(e) => {
-                if (e.target.value) onSelectDate(e.target.value);
-              }}
-            />
-          </label>
+            <span className="date-picker-caret" aria-hidden="true">
+              {calendarOpen ? '▴' : '▾'}
+            </span>
+          </button>
           <div className="row-wrap" style={{ justifyContent: 'center' }}>
-            {selectedDate !== today && (
+            {selectedDate !== today && !calendarOpen && (
               <button type="button" className="btn-link" style={{ fontSize: '0.78rem' }} onClick={() => onSelectDate(today)}>
                 Jump to Today
               </button>
@@ -337,11 +340,24 @@ export function HarvestScreen({
           className="icon-btn"
           aria-label="Next day"
           disabled={selectedDate >= today}
-          onClick={() => onSelectDate(shiftIsoDate(selectedDate, 1))}
+          onClick={() => {
+            onSelectDate(shiftIsoDate(selectedDate, 1));
+            setCalendarOpen(false);
+          }}
         >
           ›
         </button>
       </div>
+
+      {calendarOpen && (
+        <HarvestCalendarPicker
+          harvests={data.harvests}
+          selectedDate={selectedDate}
+          today={today}
+          onSelectDate={onSelectDate}
+          onClose={() => setCalendarOpen(false)}
+        />
+      )}
 
       {/* Live Basket Hero */}
       <section className="basket-hero" aria-label="Daily harvest basket">

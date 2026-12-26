@@ -2,6 +2,7 @@ import Dexie from 'dexie';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db, FigTrackerDB } from './db';
 import {
+  addBulkTreeEvents,
   addFigSpot,
   addPhoto,
   addTree,
@@ -103,6 +104,24 @@ describe('repo', () => {
     expect(loc.id).toBe('primary');
     await clearGardenLocation();
     expect(await db.locations.get('primary')).toBeUndefined();
+  });
+
+  it('logs bulk orchard events atomically across deduplicated trees', async () => {
+    const a = await addTree({ name: 'Celeste', variety: 'Celeste', placement: 'in-ground', figArt: 'purple-bronze', origin: 'purchased' });
+    const b = await addTree({ name: 'Olympian', variety: 'Olympian', placement: 'container', figArt: 'green-honey', origin: 'purchased' });
+
+    expect(await addBulkTreeEvents({ treeIds: [], date: '2026-05-10', type: 'fertilized' })).toEqual([]);
+
+    const created = await addBulkTreeEvents({
+      treeIds: [a.id, b.id, a.id],
+      date: '2026-05-10',
+      type: 'fertilized',
+      notes: '  Fish emulsion feed  ',
+    });
+    expect(created).toHaveLength(2);
+    expect(created.map((e) => e.treeId).sort()).toEqual([a.id, b.id].sort());
+    expect(created.every((e) => e.notes === 'Fish emulsion feed' && e.type === 'fertilized')).toBe(true);
+    expect(await db.events.count()).toBe(2);
   });
 
   it('adds, updates, and deletes fig spots', async () => {
