@@ -2,7 +2,7 @@
   "name": "fig-tracker",
   "private": true,
   "license": "MIT",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "type": "module",
   "description": "Offline-first PWA to track fig harvests, tree history, weather, charts, and shareable harvest cards",
   "scripts": {
