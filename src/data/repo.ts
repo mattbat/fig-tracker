@@ -11,10 +11,12 @@ import type {
   PhotoTargetType,
   Placement,
   SeasonNote,
+  TempestStationConfig,
   Tree,
   TreeEvent,
   TreeEventType,
   TreeOrigin,
+  WeatherProvider,
 } from '../engine/types';
 import { db } from './db';
 
@@ -251,7 +253,12 @@ export async function saveGardenLocation(input: {
   longitude: number;
   timeZone: string;
   source: LocationSource;
+  weatherProvider?: WeatherProvider;
+  tempest?: TempestStationConfig | null;
 }): Promise<GardenLocation> {
+  const existing = await db.locations.get('primary');
+  const weatherProvider = input.weatherProvider ?? existing?.weatherProvider;
+  const tempest = input.tempest === null ? undefined : (input.tempest ?? existing?.tempest);
   const loc: GardenLocation = {
     id: 'primary',
     name: input.name.trim() || 'My Orchard',
@@ -260,10 +267,35 @@ export async function saveGardenLocation(input: {
     longitude: Math.round(input.longitude * 10000) / 10000,
     timeZone: input.timeZone,
     source: input.source,
+    ...(weatherProvider ? { weatherProvider } : {}),
+    ...(tempest ? { tempest } : {}),
     updatedAt: new Date().toISOString(),
   };
   await db.locations.put(loc);
   return loc;
+}
+
+export async function updateWeatherProviderConfig(input: {
+  weatherProvider: WeatherProvider;
+  tempest?: TempestStationConfig | null;
+}): Promise<GardenLocation | null> {
+  const existing = await db.locations.get('primary');
+  if (!existing) return null;
+  const tempest = input.tempest === null ? undefined : (input.tempest ?? existing.tempest);
+  const next: GardenLocation = {
+    id: 'primary',
+    name: existing.name,
+    ...(existing.address ? { address: existing.address } : {}),
+    latitude: existing.latitude,
+    longitude: existing.longitude,
+    timeZone: existing.timeZone,
+    source: existing.source,
+    weatherProvider: input.weatherProvider,
+    ...(tempest ? { tempest } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+  await db.locations.put(next);
+  return next;
 }
 
 export async function clearGardenLocation(): Promise<void> {

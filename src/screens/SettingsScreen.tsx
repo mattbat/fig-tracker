@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { versionLabel } from '../beta';
 import { LocationSheet } from '../components/LocationSheet';
-import { Section, Sheet, TopBar } from '../components/ui';
+import { TempestSheet } from '../components/TempestSheet';
+import { Section, Segmented, Sheet, TopBar } from '../components/ui';
 import {
   backUp,
   exportHarvestsCsv,
@@ -13,26 +14,39 @@ import {
   type RestoreMode,
 } from '../data/backup';
 import { estimatePhotoBytes, formatByteSize } from '../data/photos';
-import { saveWeatherBatch } from '../data/repo';
+import { saveWeatherBatch, updateWeatherProviderConfig } from '../data/repo';
 import { shareCsv } from '../data/share';
-import { fetchDailyWeatherRange, fetchFullSeasonWeather } from '../data/weather';
+import { hasTempestToken } from '../data/tempest';
+import {
+  fetchFullSeasonWeatherWithStats,
+  fetchTempestReplacementsForDates,
+  isTempestActive,
+  markWeatherAutoSynced,
+} from '../data/weather';
 import { todayIso } from '../engine/dates';
+import type { WeatherProvider } from '../engine/types';
 import type { OrchardData } from '../hooks/useOrchardData';
 import { applyUpdate, checkForUpdate } from '../pwaUpdate';
 
 export function SettingsScreen({ data }: { data: OrchardData }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showLocation, setShowLocation] = useState(false);
+  const [showTempest, setShowTempest] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [pendingRestore, setPendingRestore] = useState<Backup | null>(null);
   const [includePhotosInBackup, setIncludePhotosInBackup] = useState(false);
   const [syncingWeather, setSyncingWeather] = useState(false);
-  const [syncingSeason, setSyncingSeason] = useState(false);
+  const [replacingTempest, setReplacingTempest] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateMsg, setUpdateMsg] = useState('');
   const [updateReady, setUpdateReady] = useState(false);
+
+  const weatherProvider: WeatherProvider = data.location?.weatherProvider === 'tempest' ? 'tempest' : 'open-meteo';
+  const tempestConnected = isTempestActive(data.location);
+  const tempestNeedsToken = weatherProvider === 'tempest' && Boolean(data.location?.tempest) && !hasTempestToken();
+  const nonTempestWeatherCount = data.weather.filter((w) => w.source !== 'tempest').length;
 
   const missingWeatherDates = (() => {
     const dates = new Set<string>();
@@ -84,63 +98,90 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
     );
   };
 
-  const handleSyncFullSeasons = async () => {
-    if (!data.location) {
-      setShowLocation(true);
-      return;
-    }
-    setSyncingSeason(true);
+  const handleSwitchProvider = async (next: WeatherProvider) => {
     setErrorMsg('');
     setStatusMsg('');
-    try {
-      const currentYear = new Date().getFullYear();
-      const targetYears = [...new Set([currentYear, ...data.enriched.map((e) => e.year)])].sort((a, b) => a - b);
-      let savedCount = 0;
-      for (const y of targetYears) {
-        const fetched = await fetchFullSeasonWeather(data.location, y);
-        await saveWeatherBatch(fetched);
-        savedCount += fetched.length;
+    if (next === 'tempest') {
+      if (data.location?.tempest && hasTempestToken()) {
+        await updateWeatherProviderConfig({ weatherProvider: 'tempest' });
+        setStatusMsg(`Switched weather source to Tempest (${data.location.tempest.stationName}).`);
+      } else {
+        setShowTempest(true);
       }
-      setStatusMsg(
-        `Synced ${savedCount} full-season weather days across ${targetYears.join(', ')} (for GDD, chill hours, and freeze dates).`,
-      );
-    } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : 'Could not fetch full-season weather.');
-    } finally {
-      setSyncingSeason(false);
+      return;
+    }
+    if (data.location) {
+      await updateWeatherProviderConfig({ weatherProvider: 'open-meteo' });
+      setStatusMsg('Switched weather source to free Open-Meteo.');
     }
   };
 
-  const handleBackfillWeather = async () => {
-    if (!data.location) {
-      setShowLocation(true);
+  const handleReplaceWithTempest = async () => {
+    if (!data.location || !tempestConnected) {
+      setShowTempest(true);
       return;
     }
-    if (missingWeatherDates.length === 0) {
-      setStatusMsg('Weather is already logged for every harvest day.');
+    if (data.weather.length === 0) {
+      setStatusMsg('No logged weather days yet — tap Sync Full Season or Sync Weather first.');
+      return;
+    }
+    setReplacingTempest(true);
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      const existingDates = data.weather.map((w) => w.date);
+      const replacements = await fetchTempestReplacementsForDates(data.location, existingDates);
+      if (replacements.length === 0) {
+        setStatusMsg('Tempest did not have observations for your previously logged dates — existing Open-Meteo weather was kept.');
+        return;
+      }
+      await saveWeatherBatch(replacements);
+      const kept = existingDates.length - replacements.length;
+      const keptNote = kept > 0 ? ` (${kept} earlier day${kept === 1 ? '' : 's'} kept from Open-Meteo)` : '';
+      setStatusMsg(
+        `Replaced ${replacements.length} weather day${replacements.length === 1 ? '' : 's'} with ${data.location.tempest?.stationName ?? 'Tempest'} data${keptNote}.`,
+      );
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : 'Could not fetch Tempest weather.');
+    } finally {
+      setReplacingTempest(false);
+    }
+  };
+
+  const handleSyncWeather = async () => {
+    if (!data.location) {
+      setShowLocation(true);
       return;
     }
     setSyncingWeather(true);
     setErrorMsg('');
     setStatusMsg('');
     try {
-      // Group missing dates by calendar year to keep Open-Meteo archive requests fast and clean.
-      const byYear = new Map<string, string[]>();
-      for (const d of missingWeatherDates) {
-        const y = d.slice(0, 4);
-        const list = byYear.get(y);
-        if (list) list.push(d);
-        else byYear.set(y, [d]);
-      }
+      const currentYear = new Date().getFullYear();
+      const harvestYears = data.harvests
+        .map((h) => Number(h.date.slice(0, 4)))
+        .filter((y) => Number.isInteger(y));
+      const targetYears = [...new Set([currentYear, ...harvestYears])].sort((a, b) => a - b);
       let savedCount = 0;
-      for (const dates of byYear.values()) {
-        const start = dates[0]!;
-        const end = dates[dates.length - 1]!;
-        const fetched = await fetchDailyWeatherRange(data.location, start, end);
-        await saveWeatherBatch(fetched);
-        savedCount += fetched.length;
+      let tempestDays = 0;
+      let fallbackDays = 0;
+      for (const y of targetYears) {
+        const res = await fetchFullSeasonWeatherWithStats(data.location, y);
+        await saveWeatherBatch(res.rows);
+        savedCount += res.rows.length;
+        tempestDays += res.tempestDays;
+        fallbackDays += res.fallbackDays;
       }
-      setStatusMsg(`Logged daily weather for ${savedCount} days.`);
+      markWeatherAutoSynced(data.location);
+      const sourceNote =
+        tempestDays > 0
+          ? fallbackDays > 0
+            ? ` (${tempestDays} from Tempest · ${fallbackDays} Open-Meteo fallback)`
+            : ' from Tempest'
+          : '';
+      setStatusMsg(
+        `Synced ${savedCount} weather days across ${targetYears.join(', ')}${sourceNote}.`,
+      );
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : 'Could not fetch weather.');
     } finally {
@@ -198,29 +239,79 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
               {data.location ? 'Change' : 'Set Location'}
             </button>
           </div>
+          {/* Weather Source: Free Open-Meteo or Personal Tempest Station */}
+          <div className="stack" style={{ paddingTop: 8, borderTop: '1px solid var(--border)', gap: 8 }}>
+            <div className="row-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ minWidth: 0 }}>
+                <span className="field-label" style={{ display: 'block' }}>Weather Source</span>
+                <div className="muted" style={{ fontSize: '0.78rem' }}>
+                  {tempestConnected
+                    ? `Tempest · ${data.location?.tempest?.stationName} (Open-Meteo fallback)`
+                    : tempestNeedsToken
+                      ? `Tempest (${data.location?.tempest?.stationName}) needs token on this device`
+                      : 'Free Open-Meteo weather (no account needed)'}
+                </div>
+              </div>
+              <Segmented
+                label="Weather source"
+                value={weatherProvider}
+                onChange={(v) => void handleSwitchProvider(v)}
+                options={[
+                  { value: 'open-meteo', label: 'Open-Meteo' },
+                  { value: 'tempest', label: 'Tempest' },
+                ]}
+              />
+            </div>
+
+            {weatherProvider === 'tempest' && (
+              <div className="row-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+                <span className="muted" style={{ fontSize: '0.76rem', minWidth: 0 }}>
+                  {tempestNeedsToken
+                    ? 'Using Open-Meteo until you paste your Tempest token on this device.'
+                    : nonTempestWeatherCount > 0
+                      ? `${nonTempestWeatherCount} logged day${nonTempestWeatherCount === 1 ? '' : 's'} can be updated with Tempest data if available.`
+                      : 'Older or missing dates automatically fall back to Open-Meteo.'}
+                </span>
+                <div className="row-wrap" style={{ gap: 6 }}>
+                  {tempestConnected && data.weather.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-secondary"
+                      disabled={syncingWeather || replacingTempest}
+                      onClick={() => void handleReplaceWithTempest()}
+                    >
+                      {replacingTempest ? 'Updating…' : 'Replace with Tempest'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    onClick={() => setShowTempest(true)}
+                  >
+                    {tempestNeedsToken ? 'Reconnect' : 'Station Setup'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="row-between" style={{ paddingTop: 8, borderTop: '1px solid var(--border)', flexWrap: 'wrap', gap: 8 }}>
             <span className="muted" style={{ minWidth: 0 }}>
               {data.weather.length} weather days logged
-              {missingWeatherDates.length > 0 ? ` · ${missingWeatherDates.length} harvest day(s) missing` : ''}
+              {missingWeatherDates.length > 0
+                ? ` · ${missingWeatherDates.length} harvest day(s) missing`
+                : data.location
+                  ? ' · Syncs automatically'
+                  : ''}
             </span>
-            <div className="row-wrap" style={{ gap: 6 }}>
-              <button
-                type="button"
-                className="btn btn-sm btn-secondary"
-                disabled={syncingWeather || syncingSeason}
-                onClick={() => void handleSyncFullSeasons()}
-              >
-                {syncingSeason ? 'Syncing…' : 'Sync Full Season'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-olive"
-                disabled={syncingWeather || syncingSeason}
-                onClick={() => void handleBackfillWeather()}
-              >
-                {syncingWeather ? 'Fetching…' : 'Sync Weather'}
-              </button>
-            </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-olive"
+              disabled={syncingWeather || replacingTempest}
+              onClick={() => void handleSyncWeather()}
+            >
+              {syncingWeather ? 'Syncing…' : 'Sync Weather'}
+            </button>
           </div>
         </div>
       </Section>
@@ -316,6 +407,23 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
 
       {showLocation && <LocationSheet current={data.location} onClose={() => setShowLocation(false)} />}
 
+      {showTempest && (
+        <TempestSheet
+          location={data.location}
+          onClose={() => setShowTempest(false)}
+          onConnected={(stationName) => {
+            setErrorMsg('');
+            setStatusMsg(
+              `Connected to Tempest station "${stationName}". Weather will sync automatically, or tap Replace with Tempest / Sync Weather now.`,
+            );
+          }}
+          onDisconnected={() => {
+            setErrorMsg('');
+            setStatusMsg('Disconnected Tempest station. Switched back to free Open-Meteo weather.');
+          }}
+        />
+      )}
+
       {pendingRestore && (
         <Sheet title="Restore Backup File" onClose={() => setPendingRestore(null)}>
           <p style={{ margin: 0 }}>
@@ -362,7 +470,7 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
               <strong>Historical Placement:</strong> When you log a <b>Transplanted to Ground</b> or <b>Potted Up</b> event on a tree, earlier harvests stay counted under its previous placement while future picks count under the new one.
             </p>
             <p style={{ margin: 0 }}>
-              <strong>Weather, GDD &amp; Alerts:</strong> Set your location to see 7-day frost, freeze, and rain-split alerts on Garden Walk, plus Growing Degree Days, winter chill hours, and weather-to-yield insights in Stats.
+              <strong>Weather, GDD &amp; Alerts:</strong> Set your location for free Open-Meteo weather—or optionally connect your own WeatherFlow Tempest station in Settings—to see 7-day frost, freeze, rain-split, and high-wind alerts on Garden Walk, plus Growing Degree Days, winter chill hours, and weather-to-yield insights in Stats.
             </p>
             <p style={{ margin: 0 }}>
               <strong>Shareable Harvest Cards &amp; Fig Wrapped:</strong> Tap <b>Share Card</b> from Today’s Basket, Harvest Analytics (choose Season Summary or Fig Wrapped), or any Tree Profile to generate a polished PNG postcard ready for text messages.

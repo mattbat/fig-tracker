@@ -13,3 +13,4 @@
 | 9 | 2025 Spreadsheet Import File & Full Verification | Done |
 | 10 | Fig Spots (Points of Interest) on Map, Notes & Backup Support | Done |
 | 11 | Weather Alerts, GDD & Chill Hours, Live Season Pace, Yield Insights, Fig Wrapped & Local Photos | Done |
+| 12 | Optional WeatherFlow Tempest Station Support (Guided Setup, Live Conditions, Humidity, Wind Alerts & Open-Meteo Fallback) | Done |

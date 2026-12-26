@@ -22,6 +22,9 @@ import type {
 export const DEFAULT_GDD_BASE_F = 50;
 export const CHILL_MIN_F = 32;
 export const CHILL_MAX_F = 45;
+export const HIGH_WIND_GUST_MPH = 35;
+export const SEVERE_WIND_GUST_MPH = 50;
+export const HUMID_DAY_PCT = 75;
 
 /**
  * Pure daily Growing Degree Days (GDD) using classic daily mean above base temperature.
@@ -72,10 +75,11 @@ export function estimateDailyChillHours(
  * - Freeze (26–32°F): risk to tender growth, late figs, and unprotected pots
  * - Frost Advisory (33–36°F): light frost possible in low spots
  * - Rain-Split Risk (>= 0.50" in a day or >= 0.75" across 2 consecutive days) during ripening season
+ * - High Wind Gusts (>= 35 mph): risk of tipping potted figs and snapping branches
  */
 export function analyzeForecastAlerts(
   forecast: readonly ForecastDay[],
-  options?: { hasActiveHarvests?: boolean; referenceDate?: string },
+  options?: { hasActiveHarvests?: boolean; hasContainerTrees?: boolean; referenceDate?: string },
 ): OrchardWeatherAlert[] {
   if (forecast.length === 0) return [];
   const sorted = [...forecast].sort((a, b) => a.date.localeCompare(b.date));
@@ -173,6 +177,25 @@ export function analyzeForecastAlerts(
         dates: wetDays.map((d) => d.date),
       });
     }
+  }
+
+  // High wind gusts (>= 35 mph): practical alert for container figs and fruiting branches
+  const windyDays = sorted.filter(
+    (d) => d.windGustMph !== undefined && d.windGustMph !== null && Number.isFinite(d.windGustMph) && d.windGustMph >= HIGH_WIND_GUST_MPH,
+  );
+  if (windyDays.length > 0) {
+    const peakGust = Math.round(Math.max(...windyDays.map((d) => d.windGustMph ?? 0)));
+    const severe = peakGust >= SEVERE_WIND_GUST_MPH;
+    alerts.push({
+      kind: 'high-wind',
+      severity: severe ? 'danger' : 'warning',
+      title: `High Wind Alert · Gusts to ${peakGust} mph`,
+      detail: `Gusty conditions forecast (${formatDayList(windyDays)}).`,
+      actionHint: options?.hasContainerTrees
+        ? 'Move or brace tall potted figs so gusts don’t tip containers or snap branches.'
+        : 'Check stakes and brace young fig trees ahead of strong gusts.',
+      dates: windyDays.map((d) => d.date),
+    });
   }
 
   return alerts;
@@ -396,15 +419,33 @@ export function computeWeatherYieldInsights(
       ? Math.max(0, dayOfYear(firstFallFreeze) - dayOfYear(lastSpringFreeze))
       : null;
 
-  // Growing-season rain (Apr–Oct)
+  // Growing-season rain (Apr–Oct) & optional humidity summary (populated when station data exists)
   let totalGrowingPrecipIn = 0;
+  let humiditySum = 0;
+  let daysWithHumidity = 0;
+  let humidDays = 0;
   for (const w of yearWeather) {
     const m = parseIsoDate(w.date).month;
     if (m >= 4 && m <= 10 && w.precipIn !== null && w.precipIn > 0) {
       totalGrowingPrecipIn += w.precipIn;
     }
+    if (w.humidityAvgPct !== undefined && w.humidityAvgPct !== null && Number.isFinite(w.humidityAvgPct)) {
+      humiditySum += w.humidityAvgPct;
+      daysWithHumidity++;
+      if (m >= 4 && m <= 10 && w.humidityAvgPct >= HUMID_DAY_PCT) {
+        humidDays++;
+      }
+    }
   }
   totalGrowingPrecipIn = Math.round(totalGrowingPrecipIn * 100) / 100;
+  const humiditySummary =
+    daysWithHumidity > 0
+      ? {
+          avgPct: Math.round(humiditySum / daysWithHumidity),
+          humidDays,
+          daysWithHumidity,
+        }
+      : null;
 
   // Days (and GDD) from last spring freeze to first ripe fig per variety
   const freezeToFirstFig: FreezeToHarvestItem[] = [];
@@ -549,6 +590,7 @@ export function computeWeatherYieldInsights(
       postRainAvgFigs: postRainDays > 0 ? Math.round((postRainFigs / postRainDays) * 10) / 10 : 0,
       wettestHarvestDay,
     },
+    humiditySummary,
   };
 }
 

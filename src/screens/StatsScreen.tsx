@@ -14,7 +14,7 @@ import {
 import { EmptyState, FigPortrait, Section, Segmented, TopBar } from '../components/ui';
 import { exportAndShareChart, type ChartExportLegendItem } from '../data/exportChartImage';
 import { saveSeasonNote, saveWeatherBatch } from '../data/repo';
-import { fetchFullSeasonWeather } from '../data/weather';
+import { fetchFullSeasonWeatherWithStats, isTempestActive } from '../data/weather';
 import {
   availableYears,
   buildCumulativeByTree,
@@ -133,9 +133,15 @@ export function StatsScreen({
     setSyncingSeasonWx(true);
     setSeasonWxMsg('');
     try {
-      const rows = await fetchFullSeasonWeather(data.location, heatmapYear);
-      await saveWeatherBatch(rows);
-      setSeasonWxMsg(`Synced ${rows.length} weather days for ${heatmapYear} (including winter chill window).`);
+      const res = await fetchFullSeasonWeatherWithStats(data.location, heatmapYear);
+      await saveWeatherBatch(res.rows);
+      const srcNote =
+        res.tempestDays > 0
+          ? res.fallbackDays > 0
+            ? ` (${res.tempestDays} Tempest · ${res.fallbackDays} Open-Meteo fallback)`
+            : ' from Tempest'
+          : '';
+      setSeasonWxMsg(`Synced ${res.rows.length} weather days for ${heatmapYear}${srcNote} (including winter chill window).`);
     } catch (e) {
       setSeasonWxMsg(e instanceof Error ? e.message : 'Could not sync season weather.');
     } finally {
@@ -605,7 +611,7 @@ export function StatsScreen({
                   disabled={syncingSeasonWx}
                   onClick={() => void handleSyncSeasonWeather()}
                 >
-                  {syncingSeasonWx ? 'Syncing…' : 'Sync Full Season'}
+                  {syncingSeasonWx ? 'Syncing…' : 'Sync Weather'}
                 </button>
               ) : undefined
             }
@@ -620,7 +626,7 @@ export function StatsScreen({
               {weatherInsights.weatherDaysInYear === 0 && chillSummary.daysWithData === 0 ? (
                 <p className="muted" style={{ margin: 0 }}>
                   {data.location
-                    ? `Tap Sync Full Season to fetch daily temperatures and rainfall for ${heatmapYear} (and winter chill hours) from Open-Meteo.`
+                    ? `Tap Sync Weather to fetch daily temperatures and rainfall for ${heatmapYear} (and winter chill hours) from ${isTempestActive(data.location) ? 'your Tempest station (with Open-Meteo fallback)' : 'Open-Meteo'}.`
                     : 'Set your orchard location in Settings to unlock Growing Degree Days (GDD), winter chill hours, and weather-to-yield insights.'}
                 </p>
               ) : (
@@ -673,6 +679,16 @@ export function StatsScreen({
                       </div>
                     </div>
                   </div>
+
+                  {/* Quiet humidity note (only shown when Tempest station humidity is logged) */}
+                  {weatherInsights.humiditySummary && (
+                    <p className="muted" style={{ margin: 0, fontSize: '0.78rem' }}>
+                      Orchard humidity (Tempest): avg <strong>{weatherInsights.humiditySummary.avgPct}% RH</strong>
+                      {weatherInsights.humiditySummary.humidDays > 0
+                        ? ` · ${weatherInsights.humiditySummary.humidDays} humid Apr–Oct day${weatherInsights.humiditySummary.humidDays === 1 ? '' : 's'} (≥75% RH — watch for souring & fig rust)`
+                        : ''}
+                    </p>
+                  )}
 
                   {/* Temperature Sweet Spot */}
                   {weatherInsights.peakTempBand && (

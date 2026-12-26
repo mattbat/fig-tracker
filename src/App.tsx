@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { InstallHint } from './components/InstallHint';
 import { ShareCardSheet } from './components/ShareCardSheet';
 import { TreeFormSheet } from './components/TreeFormSheet';
@@ -6,7 +6,9 @@ import { TabBar, type TabId } from './components/ui';
 import { UpdateBanner } from './components/UpdateBanner';
 import { WhatsNew } from './components/WhatsNew';
 import { backupReminderDue, backUp, snoozeReminder } from './data/backup';
+import { saveWeatherBatch } from './data/repo';
 import type { ShareCardKind } from './data/shareCards';
+import { locationCacheKey, runAutoWeatherSync } from './data/weather';
 import { releaseToShow } from './data/whatsNew';
 import { todayIso } from './engine/dates';
 import { useOrchardData } from './hooks/useOrchardData';
@@ -29,6 +31,7 @@ export function App() {
   const [shareCard, setShareCard] = useState<ShareCardKind | null>(null);
   const [reminderDismissed, setReminderDismissed] = useState(false);
   const [whatsNewDismissed, setWhatsNewDismissed] = useState(false);
+  const autoSyncInFlightRef = useRef(false);
 
   useEffect(() => {
     const stopHeight = trackAppHeight();
@@ -38,6 +41,33 @@ export function App() {
       stopZoom();
     };
   }, []);
+
+  // Quietly auto-sync orchard weather on launch, location/source change, or returning to the app.
+  const locationSyncKey = data.location ? locationCacheKey(data.location) : '';
+  useEffect(() => {
+    if (!data.loaded || !data.location) return;
+    const loc = data.location;
+    const triggerSync = () => {
+      if (autoSyncInFlightRef.current) return;
+      autoSyncInFlightRef.current = true;
+      void runAutoWeatherSync(loc, data.harvests, data.weather, saveWeatherBatch).finally(() => {
+        autoSyncInFlightRef.current = false;
+      });
+    };
+    triggerSync();
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') triggerSync();
+    };
+    const onOnline = () => triggerSync();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.loaded, locationSyncKey, data.harvests.length]);
 
   const whatsNew = !whatsNewDismissed && data.loaded ? releaseToShow(data.trees.length > 0) : null;
 

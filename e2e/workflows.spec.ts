@@ -89,10 +89,18 @@ test('full orchard workflow: add trees, log figs, view stats, share card, and ba
   await expect(page.getByRole('dialog', { name: 'Share Fig Wrapped Card' })).toBeVisible();
   await page.getByRole('button', { name: 'Done' }).click();
 
-  // Check Settings & Backup
+  // Check Settings & Backup + Tempest setup sheet fits cleanly on mobile
   await page.getByRole('button', { name: /Settings/ }).click();
   await expect(page.getByRole('heading', { name: /Settings & Backup/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Back Up Orchard (JSON)' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Tempest' }).click();
+  await expect(page.getByRole('heading', { name: 'Connect Tempest Station' })).toBeVisible();
+  const tempestSheetFits = await page.evaluate(() => {
+    const body = document.querySelector('.sheet-body');
+    return !!body && body.scrollWidth <= body.clientWidth + 1;
+  });
+  expect(tempestSheetFits).toBe(true);
+  await page.getByRole('button', { name: 'Done' }).click();
 
   // Ensure no horizontal overflow on iPhone viewport
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);

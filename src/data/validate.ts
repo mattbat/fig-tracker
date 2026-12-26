@@ -11,11 +11,14 @@ import type {
   PhotoTargetType,
   Placement,
   SeasonNote,
+  TempestStationConfig,
   Tree,
   TreeEvent,
   TreeEventType,
   TreeOrigin,
   TreeStatus,
+  WeatherProvider,
+  WeatherSource,
 } from '../engine/types';
 
 const PLACEMENTS = new Set<Placement>(['in-ground', 'container']);
@@ -35,7 +38,9 @@ const EVENT_TYPES = new Set<TreeEventType>([
   'pest-issue',
   'note',
 ]);
-const LOC_SOURCES = new Set<LocationSource>(['gps', 'search', 'coordinates']);
+const LOC_SOURCES = new Set<LocationSource>(['gps', 'search', 'coordinates', 'tempest']);
+const WEATHER_PROVIDERS = new Set<WeatherProvider>(['open-meteo', 'tempest']);
+const WEATHER_SOURCES = new Set<WeatherSource>(['open-meteo', 'tempest']);
 const PHOTO_TARGETS = new Set<PhotoTargetType>(['tree', 'spot']);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -43,6 +48,20 @@ const isStr = (v: unknown): v is string => typeof v === 'string';
 const isOptStr = (v: unknown): boolean => v === undefined || typeof v === 'string';
 const isOptDate = (v: unknown): boolean => v === undefined || (typeof v === 'string' && isValidIsoDate(v));
 const isNumOrNull = (v: unknown): boolean => v === null || (typeof v === 'number' && Number.isFinite(v));
+const isOptNumOrNull = (v: unknown): boolean => v === undefined || isNumOrNull(v);
+
+export function isValidTempestStationConfig(value: unknown): value is TempestStationConfig {
+  if (!isObj(value)) return false;
+  return (
+    typeof value.stationId === 'number' &&
+    Number.isInteger(value.stationId) &&
+    value.stationId > 0 &&
+    (value.deviceId === undefined || (typeof value.deviceId === 'number' && Number.isInteger(value.deviceId) && value.deviceId > 0)) &&
+    isStr(value.stationName) &&
+    value.stationName.trim().length > 0 &&
+    !('token' in value)
+  );
+}
 
 export function isValidCuttingLocation(value: unknown): value is CuttingLocation {
   if (!isObj(value)) return false;
@@ -147,6 +166,10 @@ export function isValidDailyWeather(value: unknown): value is DailyWeather {
     isNumOrNull(value.tempLowF) &&
     isNumOrNull(value.precipIn) &&
     isNumOrNull(value.weatherCode) &&
+    isOptNumOrNull(value.humidityAvgPct) &&
+    isOptNumOrNull(value.humidityHighPct) &&
+    isOptNumOrNull(value.windGustMph) &&
+    (value.source === undefined || WEATHER_SOURCES.has(value.source as WeatherSource)) &&
     isOptStr(value.locationName) &&
     isStr(value.fetchedAt)
   );
@@ -169,6 +192,8 @@ export function isValidGardenLocation(value: unknown): value is GardenLocation {
     value.longitude <= 180 &&
     isStr(value.timeZone) &&
     LOC_SOURCES.has(value.source as LocationSource) &&
+    (value.weatherProvider === undefined || WEATHER_PROVIDERS.has(value.weatherProvider as WeatherProvider)) &&
+    (value.tempest === undefined || isValidTempestStationConfig(value.tempest)) &&
     isStr(value.updatedAt)
   );
 }

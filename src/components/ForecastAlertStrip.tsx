@@ -1,35 +1,79 @@
 import { useEffect, useMemo, useState } from 'react';
-import { describeWeatherCode, fetchForecast7Day, readCachedForecast } from '../data/weather';
+import {
+  describeWeatherCode,
+  fetchOrchardForecastBundle,
+  isTempestActive,
+  locationCacheKey,
+  readCachedForecast,
+} from '../data/weather';
+import { readCachedLiveConditions } from '../data/tempest';
 import { formatDisplayDate } from '../engine/dates';
-import type { ForecastDay, GardenLocation } from '../engine/types';
-import { analyzeForecastAlerts } from '../engine/weatherInsights';
+import type { ForecastDay, GardenLocation, LiveOrchardConditions, WeatherSource } from '../engine/types';
+import { analyzeForecastAlerts, HIGH_WIND_GUST_MPH } from '../engine/weatherInsights';
+
+function alertIcon(kind: string): string {
+  if (kind === 'rain-split') return '🌧️';
+  if (kind === 'high-wind') return '💨';
+  if (kind === 'frost') return '🌬️';
+  return '❄️';
+}
 
 export function ForecastAlertStrip({
   location,
   hasActiveHarvests,
+  hasContainerTrees = false,
   referenceDate,
+  onLiveConditions,
 }: {
   location: GardenLocation | null;
   hasActiveHarvests: boolean;
+  hasContainerTrees?: boolean;
   referenceDate: string;
+  onLiveConditions?: (live: LiveOrchardConditions | null) => void;
 }) {
-  const locKey = location ? `${location.latitude.toFixed(3)},${location.longitude.toFixed(3)}` : '';
-  const [fetched, setFetched] = useState<{ locKey: string; days: ForecastDay[] } | null>(null);
+  const locKey = location ? locationCacheKey(location) : '';
+  const [fetched, setFetched] = useState<{
+    locKey: string;
+    days: ForecastDay[];
+    source: WeatherSource;
+  } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [expanded, setExpanded] = useState(false);
+
+  const cachedEntry = useMemo(
+    () => (location ? readCachedForecast(location, 0, true) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [location, locKey],
+  );
 
   const days = useMemo<ForecastDay[]>(() => {
     if (!location) return [];
     if (fetched && fetched.locKey === locKey) return fetched.days;
-    return readCachedForecast(location, 0, true)?.days ?? [];
-  }, [location, locKey, fetched]);
+    return cachedEntry?.days ?? [];
+  }, [location, locKey, fetched, cachedEntry]);
+
+  const source: WeatherSource =
+    fetched && fetched.locKey === locKey ? fetched.source : (cachedEntry?.source ?? 'open-meteo');
 
   useEffect(() => {
-    if (!location) return;
+    if (!location) {
+      onLiveConditions?.(null);
+      return;
+    }
+    if (isTempestActive(location)) {
+      const cachedLive = readCachedLiveConditions(location.tempest.stationId, Date.now(), true);
+      if (cachedLive) onLiveConditions?.(cachedLive);
+    } else {
+      onLiveConditions?.(null);
+    }
+
     let cancelled = false;
-    void fetchForecast7Day(location)
-      .then((nextDays) => {
-        if (!cancelled) setFetched({ locKey, days: nextDays });
+    void fetchOrchardForecastBundle(location)
+      .then((bundle) => {
+        if (!cancelled) {
+          setFetched({ locKey, days: bundle.days, source: bundle.source });
+          onLiveConditions?.(bundle.live);
+        }
       })
       .catch(() => {
         // Offline with no cache: keep silent so Garden Walk stays uninterrupted
@@ -37,11 +81,11 @@ export function ForecastAlertStrip({
     return () => {
       cancelled = true;
     };
-  }, [location, locKey]);
+  }, [location, locKey, onLiveConditions]);
 
   const alerts = useMemo(
-    () => analyzeForecastAlerts(days, { hasActiveHarvests, referenceDate }),
-    [days, hasActiveHarvests, referenceDate],
+    () => analyzeForecastAlerts(days, { hasActiveHarvests, hasContainerTrees, referenceDate }),
+    [days, hasActiveHarvests, hasContainerTrees, referenceDate],
   );
 
   if (!location || days.length === 0) return null;
@@ -50,8 +94,9 @@ export function ForecastAlertStrip({
     if (!location || refreshing) return;
     setRefreshing(true);
     try {
-      const nextDays = await fetchForecast7Day(location, { forceRefresh: true });
-      setFetched({ locKey, days: nextDays });
+      const bundle = await fetchOrchardForecastBundle(location, { forceRefresh: true });
+      setFetched({ locKey, days: bundle.days, source: bundle.source });
+      onLiveConditions?.(bundle.live);
     } catch {
       // Keep previously loaded forecast
     } finally {
@@ -68,9 +113,7 @@ export function ForecastAlertStrip({
           role="status"
         >
           <div className="weather-alert-head">
-            <span aria-hidden="true">
-              {alert.kind === 'rain-split' ? '🌧️' : alert.kind === 'frost' ? '🌬️' : '❄️'}
-            </span>
+            <span aria-hidden="true">{alertIcon(alert.kind)}</span>
             <strong>{alert.title}</strong>
           </div>
           <div className="weather-alert-detail">{alert.detail}</div>
@@ -89,6 +132,7 @@ export function ForecastAlertStrip({
             >
               <span>
                 7-Day Orchard Outlook
+                {source === 'tempest' ? ' · Tempest' : ''}
                 {alerts.length === 0 ? ' · Clear of frost & split alerts' : ''}
               </span>
               <span aria-hidden="true">{expanded ? '▴' : '▾'}</span>
@@ -113,10 +157,12 @@ export function ForecastAlertStrip({
                 const isFreeze = d.tempLowF !== null && d.tempLowF <= 32;
                 const isFrost = !isFreeze && d.tempLowF !== null && d.tempLowF <= 36;
                 const isWet = (d.precipIn ?? 0) >= 0.5;
+                const isWindy = (d.windGustMph ?? 0) >= HIGH_WIND_GUST_MPH;
                 const cls = [
                   'forecast-day',
                   isFreeze ? 'flag-freeze' : isFrost ? 'flag-frost' : '',
                   isWet ? 'flag-rain' : '',
+                  isWindy ? 'flag-wind' : '',
                 ]
                   .filter(Boolean)
                   .join(' ');
@@ -137,6 +183,11 @@ export function ForecastAlertStrip({
                           ? `${d.precipProbPct}%`
                           : '—'}
                     </div>
+                    {d.windGustMph !== undefined && d.windGustMph !== null && d.windGustMph >= 25 && (
+                      <div className="forecast-day-wind" title={`Gusts up to ${Math.round(d.windGustMph)} mph`}>
+                        💨{Math.round(d.windGustMph)}
+                      </div>
+                    )}
                   </div>
                 );
               })}
