@@ -3,6 +3,7 @@ import type {
   DailyWeather,
   ForecastDay,
   GardenLocation,
+  HarvestEntry,
   LiveOrchardConditions,
   WeatherSource,
 } from '../engine/types';
@@ -528,4 +529,153 @@ export async function fetchForecast7Day(
 ): Promise<ForecastDay[]> {
   const { days } = await fetchOrchardForecastBundle(location, options);
   return days;
+}
+
+const AUTO_SYNC_KEY = 'fig-tracker.weatherAutoSync.v1';
+const AUTO_SYNC_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+
+interface AutoSyncState {
+  locKey: string;
+  syncedAt: number;
+}
+
+export function readWeatherAutoSyncState(): AutoSyncState | null {
+  try {
+    const raw = localStorage.getItem(AUTO_SYNC_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AutoSyncState;
+    if (!parsed || typeof parsed.locKey !== 'string' || typeof parsed.syncedAt !== 'number') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function markWeatherAutoSynced(
+  location: Pick<GardenLocation, 'latitude' | 'longitude' | 'weatherProvider' | 'tempest'>,
+  now = Date.now(),
+): void {
+  try {
+    const payload: AutoSyncState = { locKey: locationCacheKey(location), syncedAt: now };
+    localStorage.setItem(AUTO_SYNC_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota / private browsing errors
+  }
+}
+
+export interface AutoSyncPlan {
+  /** Full-season years to backfill (Nov 1 of year-1 through Dec 31 or today). */
+  fullSeasonYears: number[];
+  /** Optional short recent range [startDate, endDate] to refresh latest finalized readings. */
+  recentRange: { startDate: string; endDate: string } | null;
+}
+
+/**
+ * Decides what (if anything) should be quietly synced in the background when the app opens or resumes.
+ * - Runs immediately when the location/provider changes, when harvest days are missing weather,
+ *   or when a season has not yet been backfilled.
+ * - Otherwise throttles to once every 6 hours and only fetches a small 4-day tail to keep
+ *   yesterday's finalized readings (and RainCheck) + today fresh.
+ */
+export function planAutoWeatherSync(
+  location: Pick<GardenLocation, 'latitude' | 'longitude' | 'weatherProvider' | 'tempest'>,
+  harvests: readonly Pick<HarvestEntry, 'date'>[],
+  existingWeather: readonly Pick<DailyWeather, 'date'>[],
+  options?: { now?: number; today?: string },
+): AutoSyncPlan | null {
+  const now = options?.now ?? Date.now();
+  const today = options?.today ?? todayIso();
+  const currentYear = Number(today.slice(0, 4));
+  const locKey = locationCacheKey(location);
+  const prev = readWeatherAutoSyncState();
+  const weatherDates = new Set(existingWeather.map((w) => w.date));
+
+  const harvestYears = new Set<number>([currentYear]);
+  const yearsMissingHarvestWx = new Set<number>();
+  for (const h of harvests) {
+    if (h.date > today) continue;
+    const y = Number(h.date.slice(0, 4));
+    if (!Number.isInteger(y)) continue;
+    harvestYears.add(y);
+    if (!weatherDates.has(h.date)) yearsMissingHarvestWx.add(y);
+  }
+
+  const freshForSameLocation = prev !== null && prev.locKey === locKey && now - prev.syncedAt < AUTO_SYNC_TTL_MS;
+  if (freshForSameLocation && yearsMissingHarvestWx.size === 0) {
+    return null;
+  }
+
+  const fullSeasonYears: number[] = [];
+  for (const y of [...harvestYears].sort((a, b) => a - b)) {
+    const start = `${y - 1}-11-01`;
+    const end = `${y}-12-31` < today ? `${y}-12-31` : today;
+    if (start > end) continue;
+
+    // Count how many days in this season window are already logged
+    let loggedInWindow = 0;
+    for (const d of weatherDates) {
+      if (d >= start && d <= end) loggedInWindow++;
+    }
+    const expectedDays = Math.max(
+      1,
+      Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000) + 1,
+    );
+
+    if (yearsMissingHarvestWx.has(y) || expectedDays - loggedInWindow >= 7) {
+      fullSeasonYears.push(y);
+    }
+  }
+
+  // If current year is already covered by fullSeasonYears, no extra recent range is needed
+  const recentRange = fullSeasonYears.includes(currentYear)
+    ? null
+    : { startDate: shiftIsoDate(today, -3), endDate: today };
+
+  if (fullSeasonYears.length === 0 && !recentRange) return null;
+  return { fullSeasonYears, recentRange };
+}
+
+/**
+ * Quietly auto-syncs missing season weather and recent daily readings in the background.
+ * Never throws so offline usage is completely uninterrupted.
+ */
+export async function runAutoWeatherSync(
+  location: WeatherLocationInput,
+  harvests: readonly Pick<HarvestEntry, 'date'>[],
+  existingWeather: readonly Pick<DailyWeather, 'date'>[],
+  saveBatch: (rows: readonly DailyWeather[]) => Promise<void>,
+  options?: { now?: number; today?: string },
+): Promise<number> {
+  if (!isOnline()) return 0;
+  const now = options?.now ?? Date.now();
+  const today = options?.today ?? todayIso();
+  const plan = planAutoWeatherSync(location, harvests, existingWeather, { now, today });
+  if (!plan) return 0;
+
+  let saved = 0;
+  try {
+    for (const y of plan.fullSeasonYears) {
+      const res = await fetchFullSeasonWeatherWithStats(location, y, today);
+      if (res.rows.length > 0) {
+        await saveBatch(res.rows);
+        saved += res.rows.length;
+      }
+    }
+    if (plan.recentRange) {
+      const res = await fetchDailyWeatherRangeWithStats(
+        location,
+        plan.recentRange.startDate,
+        plan.recentRange.endDate,
+        today,
+      );
+      if (res.rows.length > 0) {
+        await saveBatch(res.rows);
+        saved += res.rows.length;
+      }
+    }
+    markWeatherAutoSynced(location, now);
+  } catch {
+    // Silent background failure when offline or rate-limited
+  }
+  return saved;
 }

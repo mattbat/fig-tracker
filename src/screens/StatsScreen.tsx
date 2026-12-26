@@ -611,7 +611,7 @@ export function StatsScreen({
                   disabled={syncingSeasonWx}
                   onClick={() => void handleSyncSeasonWeather()}
                 >
-                  {syncingSeasonWx ? 'Syncing…' : 'Sync Full Season'}
+                  {syncingSeasonWx ? 'Syncing…' : 'Sync Weather'}
                 </button>
               ) : undefined
             }
@@ -626,7 +626,7 @@ export function StatsScreen({
               {weatherInsights.weatherDaysInYear === 0 && chillSummary.daysWithData === 0 ? (
                 <p className="muted" style={{ margin: 0 }}>
                   {data.location
-                    ? `Tap Sync Full Season to fetch daily temperatures and rainfall for ${heatmapYear} (and winter chill hours) from ${isTempestActive(data.location) ? 'your Tempest station (with Open-Meteo fallback)' : 'Open-Meteo'}.`
+                    ? `Tap Sync Weather to fetch daily temperatures and rainfall for ${heatmapYear} (and winter chill hours) from ${isTempestActive(data.location) ? 'your Tempest station (with Open-Meteo fallback)' : 'Open-Meteo'}.`
                     : 'Set your orchard location in Settings to unlock Growing Degree Days (GDD), winter chill hours, and weather-to-yield insights.'}
                 </p>
               ) : (

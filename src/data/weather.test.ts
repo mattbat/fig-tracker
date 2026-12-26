@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { shiftIsoDate } from '../engine/dates';
 import { clearTempestToken, setTempestToken } from './tempest';
 import {
   describeWeatherCode,
@@ -8,7 +9,10 @@ import {
   fetchFullSeasonWeather,
   fetchOrchardForecastBundle,
   fetchTempestReplacementsForDates,
+  markWeatherAutoSynced,
   parseCoordinates,
+  planAutoWeatherSync,
+  runAutoWeatherSync,
   searchPlaces,
 } from './weather';
 
@@ -210,5 +214,66 @@ describe('weather & location helpers', () => {
     const bundle = await fetchOrchardForecastBundle(tempestLoc, { forceRefresh: true, now: 2_000_000 });
     expect(bundle.source).toBe('open-meteo');
     expect(bundle.days[0]?.windGustMph).toBe(38);
+  });
+
+  it('auto-syncs full seasons when empty, throttles within 6 hours, and only fetches a short recent tail once populated', async () => {
+    const loc = { name: 'Orchard', latitude: 35.6, longitude: -97.5, timeZone: 'America/Chicago' };
+    const t0 = 10_000_000;
+
+    // Empty weather history -> plans full-season backfill for harvest year + current year
+    const initialPlan = planAutoWeatherSync(loc, [{ date: '2025-07-15' }], [], { now: t0, today: '2026-06-10' });
+    expect(initialPlan).toEqual({ fullSeasonYears: [2025, 2026], recentRange: null });
+
+    // Once marked synced and all harvest dates are present, throttles within 6h
+    markWeatherAutoSynced(loc, t0);
+    const throttled = planAutoWeatherSync(
+      loc,
+      [{ date: '2025-07-15' }],
+      [{ date: '2025-07-15' }],
+      { now: t0 + 60_000, today: '2026-06-10' },
+    );
+    expect(throttled).toBeNull();
+
+    // After 6h with a populated season, only fetches the short 4-day recent tail
+    const populatedDates: { date: string }[] = [];
+    for (let d = '2025-11-01'; d <= '2026-06-09'; d = shiftIsoDate(d, 1)) {
+      populatedDates.push({ date: d });
+    }
+    const tailPlan = planAutoWeatherSync(loc, [], populatedDates, {
+      now: t0 + 7 * 60 * 60 * 1000,
+      today: '2026-06-10',
+    });
+    expect(tailPlan).toEqual({
+      fullSeasonYears: [],
+      recentRange: { startDate: '2026-06-07', endDate: '2026-06-10' },
+    });
+
+    // runAutoWeatherSync executes the tail fetch and saves records silently
+    const saved: unknown[] = [];
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          daily: {
+            time: ['2026-06-09', '2026-06-10'],
+            temperature_2m_max: [88, 90],
+            temperature_2m_min: [68, 70],
+            precipitation_sum: [0, 0.1],
+            weather_code: [0, 61],
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+    const count = await runAutoWeatherSync(
+      loc,
+      [],
+      populatedDates,
+      async (rows) => {
+        saved.push(...rows);
+      },
+      { now: t0 + 7 * 60 * 60 * 1000, today: '2026-06-10' },
+    );
+    expect(count).toBe(2);
+    expect(saved).toHaveLength(2);
   });
 });

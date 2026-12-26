@@ -48,8 +48,9 @@ describe('SettingsScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Export CSV' }));
     expect(await screen.findByText(/CSV file downloaded/i)).toBeInTheDocument();
 
-    // Sync weather for 2025-07-15
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    // Consolidated single Sync Weather button (no duplicate Sync Full Season button)
+    expect(screen.queryByRole('button', { name: 'Sync Full Season' })).not.toBeInTheDocument();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       new Response(
         JSON.stringify({
           daily: {
@@ -64,7 +65,7 @@ describe('SettingsScreen', () => {
       ),
     );
     await user.click(screen.getByRole('button', { name: 'Sync Weather' }));
-    expect(await screen.findByText(/Logged daily weather for 1 days/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Synced \d+ weather days across/i)).toBeInTheDocument();
 
     // Import / Restore JSON
     const input = screen.getByLabelText('Choose Fig Tracker JSON backup file');

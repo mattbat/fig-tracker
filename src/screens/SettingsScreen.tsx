@@ -18,10 +18,10 @@ import { saveWeatherBatch, updateWeatherProviderConfig } from '../data/repo';
 import { shareCsv } from '../data/share';
 import { hasTempestToken } from '../data/tempest';
 import {
-  fetchDailyWeatherRangeWithStats,
   fetchFullSeasonWeatherWithStats,
   fetchTempestReplacementsForDates,
   isTempestActive,
+  markWeatherAutoSynced,
 } from '../data/weather';
 import { todayIso } from '../engine/dates';
 import type { WeatherProvider } from '../engine/types';
@@ -38,7 +38,6 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
   const [pendingRestore, setPendingRestore] = useState<Backup | null>(null);
   const [includePhotosInBackup, setIncludePhotosInBackup] = useState(false);
   const [syncingWeather, setSyncingWeather] = useState(false);
-  const [syncingSeason, setSyncingSeason] = useState(false);
   const [replacingTempest, setReplacingTempest] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateMsg, setUpdateMsg] = useState('');
@@ -149,17 +148,20 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
     }
   };
 
-  const handleSyncFullSeasons = async () => {
+  const handleSyncWeather = async () => {
     if (!data.location) {
       setShowLocation(true);
       return;
     }
-    setSyncingSeason(true);
+    setSyncingWeather(true);
     setErrorMsg('');
     setStatusMsg('');
     try {
       const currentYear = new Date().getFullYear();
-      const targetYears = [...new Set([currentYear, ...data.enriched.map((e) => e.year)])].sort((a, b) => a - b);
+      const harvestYears = data.harvests
+        .map((h) => Number(h.date.slice(0, 4)))
+        .filter((y) => Number.isInteger(y));
+      const targetYears = [...new Set([currentYear, ...harvestYears])].sort((a, b) => a - b);
       let savedCount = 0;
       let tempestDays = 0;
       let fallbackDays = 0;
@@ -170,62 +172,16 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
         tempestDays += res.tempestDays;
         fallbackDays += res.fallbackDays;
       }
+      markWeatherAutoSynced(data.location);
       const sourceNote =
         tempestDays > 0
           ? fallbackDays > 0
             ? ` (${tempestDays} from Tempest · ${fallbackDays} Open-Meteo fallback)`
-            : ` from Tempest`
+            : ' from Tempest'
           : '';
       setStatusMsg(
-        `Synced ${savedCount} full-season weather days across ${targetYears.join(', ')}${sourceNote} (for GDD, chill hours, and freeze dates).`,
+        `Synced ${savedCount} weather days across ${targetYears.join(', ')}${sourceNote}.`,
       );
-    } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : 'Could not fetch full-season weather.');
-    } finally {
-      setSyncingSeason(false);
-    }
-  };
-
-  const handleBackfillWeather = async () => {
-    if (!data.location) {
-      setShowLocation(true);
-      return;
-    }
-    if (missingWeatherDates.length === 0) {
-      setStatusMsg('Weather is already logged for every harvest day.');
-      return;
-    }
-    setSyncingWeather(true);
-    setErrorMsg('');
-    setStatusMsg('');
-    try {
-      // Group missing dates by calendar year to keep requests fast and clean.
-      const byYear = new Map<string, string[]>();
-      for (const d of missingWeatherDates) {
-        const y = d.slice(0, 4);
-        const list = byYear.get(y);
-        if (list) list.push(d);
-        else byYear.set(y, [d]);
-      }
-      let savedCount = 0;
-      let tempestDays = 0;
-      let fallbackDays = 0;
-      for (const dates of byYear.values()) {
-        const start = dates[0]!;
-        const end = dates[dates.length - 1]!;
-        const res = await fetchDailyWeatherRangeWithStats(data.location, start, end);
-        await saveWeatherBatch(res.rows);
-        savedCount += res.rows.length;
-        tempestDays += res.tempestDays;
-        fallbackDays += res.fallbackDays;
-      }
-      const sourceNote =
-        tempestDays > 0
-          ? fallbackDays > 0
-            ? ` (${tempestDays} Tempest · ${fallbackDays} Open-Meteo fallback)`
-            : ` from Tempest`
-          : '';
-      setStatusMsg(`Logged daily weather for ${savedCount} days${sourceNote}.`);
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : 'Could not fetch weather.');
     } finally {
@@ -321,7 +277,7 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
                     <button
                       type="button"
                       className="btn btn-sm btn-secondary"
-                      disabled={syncingWeather || syncingSeason || replacingTempest}
+                      disabled={syncingWeather || replacingTempest}
                       onClick={() => void handleReplaceWithTempest()}
                     >
                       {replacingTempest ? 'Updating…' : 'Replace with Tempest'}
@@ -342,26 +298,20 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
           <div className="row-between" style={{ paddingTop: 8, borderTop: '1px solid var(--border)', flexWrap: 'wrap', gap: 8 }}>
             <span className="muted" style={{ minWidth: 0 }}>
               {data.weather.length} weather days logged
-              {missingWeatherDates.length > 0 ? ` · ${missingWeatherDates.length} harvest day(s) missing` : ''}
+              {missingWeatherDates.length > 0
+                ? ` · ${missingWeatherDates.length} harvest day(s) missing`
+                : data.location
+                  ? ' · Syncs automatically'
+                  : ''}
             </span>
-            <div className="row-wrap" style={{ gap: 6 }}>
-              <button
-                type="button"
-                className="btn btn-sm btn-secondary"
-                disabled={syncingWeather || syncingSeason || replacingTempest}
-                onClick={() => void handleSyncFullSeasons()}
-              >
-                {syncingSeason ? 'Syncing…' : 'Sync Full Season'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-olive"
-                disabled={syncingWeather || syncingSeason || replacingTempest}
-                onClick={() => void handleBackfillWeather()}
-              >
-                {syncingWeather ? 'Fetching…' : 'Sync Weather'}
-              </button>
-            </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-olive"
+              disabled={syncingWeather || replacingTempest}
+              onClick={() => void handleSyncWeather()}
+            >
+              {syncingWeather ? 'Syncing…' : 'Sync Weather'}
+            </button>
           </div>
         </div>
       </Section>
@@ -464,7 +414,7 @@ export function SettingsScreen({ data }: { data: OrchardData }) {
           onConnected={(stationName) => {
             setErrorMsg('');
             setStatusMsg(
-              `Connected to Tempest station "${stationName}". Tap Replace with Tempest or Sync Full Season to pull your backyard readings.`,
+              `Connected to Tempest station "${stationName}". Weather will sync automatically, or tap Replace with Tempest / Sync Weather now.`,
             );
           }}
           onDisconnected={() => {
